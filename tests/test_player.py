@@ -608,44 +608,88 @@ class TestAirPlay(Base):
         self.assertEqual(sum(l.startswith("afplay") for l in lines), 2)
         self.assertFalse(job.get("fallback"))
 
-    def test_falls_back_to_this_mac_when_nothing_connects(self):
+    def test_does_not_play_here_when_nothing_connects(self):
+        # この Mac を選んでいなければ、機器が見つからなくてもこの Mac では鳴らさない
         job = self.play("", [self.BED])
-        self.assertEqual(job["state"], "done")
-        self.assertTrue(job["fallback"])
+        self.assertEqual(job["state"], "failed")
+        self.assertIn("Bedroom", job["reason"])
+        self.assertFalse(job.get("fallback"))
         lines = self.recorded()
         self.assertTrue(lines[0].startswith("airplay"))
-        self.assertEqual(sum(l.startswith("afplay") for l in lines), 2)
+        self.assertFalse(any(l.startswith("afplay") for l in lines))
         self.assertTrue(any("Bedroom" in m and "鳴らせません" in m for _lv, m in self.msgs))
 
-    def test_partly_connected_also_plays_here(self):
+    def test_partly_connected_plays_only_where_found(self):
         job = self.play('"ABC"', [self.BED, self.LIV])
-        self.assertTrue(job["fallback"])
+        self.assertEqual(job["state"], "done")
         self.assertIn("Living", job["note"])
-        self.assertEqual(job["output"], "Bedroom・この Mac")
+        self.assertEqual(job["missing"], ["Living"])
+        self.assertEqual(job["output"], "Bedroom")
+        self.assertFalse(any(l.startswith("afplay") for l in self.recorded()))
+
+    def test_chosen_mac_still_plays_when_device_missing(self):
+        job = self.play("", [self.BED, {"id": "mac", "name": "この Mac"}])
+        self.assertEqual(job["state"], "done")
+        self.assertEqual(job["output"], "この Mac")
         self.assertEqual(sum(l.startswith("afplay") for l in self.recorded()), 2)
 
-    def test_falls_back_when_not_installed(self):
+    def test_not_installed_does_not_play_here(self):
         from sounder import airplay
         self.p.airplay = airplay.AirPlay(self.home / "none", self.home / "none.py")
         job = self.play('"ABC"', [self.BED])
-        self.assertTrue(job["fallback"])
-        self.assertEqual(sum(l.startswith("afplay") for l in self.recorded()), 2)
+        self.assertEqual(job["state"], "failed")
+        self.assertFalse(any(l.startswith("afplay") for l in self.recorded()))
+
+    def loop(self, outputs, seconds=30):
+        from datetime import datetime, timedelta
+        until = datetime.now() + timedelta(seconds=seconds)
+        self.p.sync_loops({"k": {"action": {"type": "sound", "sound": "builtin:ding", "outputs": outputs},
+                                 "settings": {}, "until": until, "label": "ノイズ"}})
+        return until
+
+    def wait(self, cond, timeout=5.0):
+        end = time.time() + timeout
+        while time.time() < end and not cond():
+            time.sleep(0.02)
+        return cond()
 
     def test_loop_streams_one_file_until_the_end(self):
-        from datetime import datetime, timedelta
         self.ok.write_text('"ABC"')
-        until = datetime.now() + timedelta(seconds=30)
-        self.p.sync_loops({"k": {"action": {"type": "sound", "sound": "builtin:ding", "outputs": [self.BED]},
-                                 "settings": {}, "until": until, "label": "ノイズ"}})
-        end = time.time() + 3
-        while time.time() < end and self.p.looping():
-            time.sleep(0.02)
-        (line,) = self.recorded()
-        self.assertIn(f"--until {until.timestamp():.0f} --", line)
-        # ダミーはすぐ終わる＝途中で切れたので、失敗として少し後にやり直す
-        self.assertEqual(self.p.jobs()[0]["state"], "failed")
-        self.assertEqual(self.p.sync_loops({"k": {"action": {}, "settings": {}, "until": until}}), [])
+        until = self.loop([self.BED])
+        self.assertTrue(self.wait(lambda: self.recorded()))
+        self.assertIn(f"--until {until.timestamp():.0f} --", self.recorded()[0])
+        self.assertTrue(self.wait(lambda: self.p.jobs()[0].get("output") == "Bedroom"))
         self.p.sync_loops({})
+
+    def test_loop_retries_missing_device_and_never_plays_here(self):
+        player_mod.LOOP_DEVICE_RETRY = 0.3
+        try:
+            self.ok.write_text("")
+            self.loop([self.BED])
+            self.assertTrue(self.wait(lambda: len(self.recorded()) >= 3))   # 見つかるまで探し直す
+            self.assertTrue(self.p.looping())
+            job = self.p.jobs()[0]
+            self.assertEqual(job["state"], "playing")
+            self.assertEqual(job["missing"], ["Bedroom"])
+            self.assertFalse(any(l.startswith("afplay") for l in self.recorded()))
+            # 何度探し直しても、ログに「見つからない」は 1 回だけ
+            self.assertEqual(sum("見つからない" in m for _lv, m in self.msgs), 1)
+            self.ok.write_text('"ABC"')
+            self.assertTrue(self.wait(lambda: self.p.jobs()[0].get("output") == "Bedroom"))
+            self.assertTrue(any("見つかったので" in m for _lv, m in self.msgs))
+        finally:
+            player_mod.LOOP_DEVICE_RETRY = 300.0
+            self.p.sync_loops({})
+
+    def test_loop_failed_when_never_found(self):
+        self.ok.write_text("")
+        self.loop([self.BED], seconds=1)
+        self.assertTrue(self.wait(lambda: not self.p.looping()))
+        job = self.p.jobs()[0]
+        self.assertEqual(job["state"], "failed")
+        self.assertIn("見つからなかった", job["reason"])
+        self.assertFalse(any(l.startswith("afplay") for l in self.recorded()))
+        self.assertEqual(self.p.sync_loops({}), [])
 
     def test_old_single_output_is_read(self):
         self.assertEqual(player_mod.outputs_of({"output": self.BED}), [self.BED])

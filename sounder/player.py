@@ -38,7 +38,8 @@ MAC = "mac"
 # AirPlay の機器が鳴り始めるまでの遅れ（秒）。この Mac でも一緒に鳴らすときは、これだけ待ってから鳴らす
 AIRPLAY_DELAY = 2.0
 AIRPLAY_CONNECT_TIMEOUT = 20.0
-LOOP_RETRY = 30.0   # 繰り返しが途中で切れたら、何秒後にやり直すか
+LOOP_RETRY = 30.0   # 繰り返しの途中で機器が切れたら、何秒後につなぎ直すか
+LOOP_DEVICE_RETRY = 300.0   # 時間帯の中で、見つからない機器を何秒ごとに探し直すか
 
 
 def outputs_of(action: dict) -> list[dict]:
@@ -83,7 +84,6 @@ class Player:
         # ふつうの順番待ちとは別に鳴らす（1 時間鳴っていても、ほかの予定を待たせない）
         self._loops: dict[str, dict] = {}
         self._dismissed: set[str] = set()        # 停止ボタンで止めた繰り返し（その回はもう鳴らし直さない）
-        self._retry_at: dict[str, float] = {}     # 途中で切れた繰り返しを、いつやり直すか
         self._job = 0
         # 同じ時刻に複数の予定が来ても打ち消し合わないよう、順番待ちに並べる
         self._queue: deque[tuple[dict, dict, str, str]] = deque()
@@ -536,14 +536,18 @@ class Player:
         started = time.monotonic()
         outs = outputs_of(action)
         devices = [o for o in outs if o["id"] != MAC]
-        mac = not outs or len(devices) < len(outs)     # この Mac でも鳴らすか
+        mac = not outs or len(devices) < len(outs)     # この Mac でも鳴らすか（選んだときだけ）
         helper, used = None, []
         if devices:
             helper, used, failed = self._start_airplay(devices, volume, items, repeat, job, label)
-            if failed and not mac:
-                mac = True     # つながらない機器があれば、この Mac で代わりに鳴らす
-                self._mark(jid, fallback=True,
-                           note=f"「{'・'.join(failed)}」で鳴らせなかったので、この Mac で鳴らしました")
+            # つながらない機器があっても、選んでいない この Mac では鳴らさない
+            if failed:
+                self._mark(jid, missing=failed, note=f"「{'・'.join(failed)}」が見つからなかったので、そこでは鳴らしませんでした")
+            if not helper and not mac:
+                self._mark(jid, state="failed", finished=self._now(),
+                           reason=f"「{'・'.join(failed)}」が見つからなかったので鳴らしませんでした")
+                self._cleanup(items)
+                return
             if helper and mac:
                 time.sleep(AIRPLAY_DELAY)   # AirPlay は遅れて鳴り始めるので、この Mac もそれに合わせる
         result = self._play_local(items, repeat, job) if mac else None
@@ -589,7 +593,7 @@ class Player:
         """
         names = {d["id"]: d.get("name") or d["id"] for d in devices}
         if not (self.airplay and self.airplay.available()):
-            self._log("error", f"{label}: AirPlay の部品が無いので、この Mac で鳴らします")
+            self._log("error", f"{label}: AirPlay の部品が無いので、AirPlay の機器では鳴らせません")
             return None, [], list(names.values())
         files = [argv[-1] for argv in items] * repeat
         try:
@@ -665,10 +669,8 @@ class Player:
         with self._lock:
             running = set(self._loops)
             self._dismissed &= set(desired)       # 時間帯が終わったら、停止ボタンの記憶も消す
-            now = time.monotonic()
-            self._retry_at = {k: v for k, v in self._retry_at.items() if k in desired and v > now}
             todo = [k for k in desired
-                    if k not in running and k not in self._dismissed and k not in self._retry_at]
+                    if k not in running and k not in self._dismissed]
         for key in running - set(desired):
             self._stop_loop(key, "予定の時間帯が終わったか、予定が変わりました", done=True)
         for key in todo:
@@ -705,6 +707,7 @@ class Player:
         self._mark(entry["jid"], state="done" if done else "stopped", reason=reason, finished=self._now())
 
     def _loop_body(self, key: str, spec: dict, entry: dict) -> None:
+        """時間帯が終わるまで鳴らし続ける。選んだ場所だけで鳴らし、見つからない機器は時間内に探し直す。"""
         action, label, until = spec["action"], spec.get("label", ""), spec["until"]
         stop = entry["stop"]
         volume = action.get("volume", spec.get("settings", {}).get("default_volume", 0.6))
@@ -720,80 +723,126 @@ class Player:
             return
         outs = outputs_of(action)
         devices = [o for o in outs if o["id"] != MAC]
-        mac = not outs or len(devices) < len(outs)
-        used: list[str] = []
-        helper = None
-        if devices and self.airplay and self.airplay.available():
-            argv = self.airplay.argv(devices, volume, [str(path)])
+        mac = not outs or len(devices) < len(outs)     # この Mac は選んだときだけ鳴らす
+        names = {d["id"]: d.get("name") or d["id"] for d in devices}
+        missing = [d["id"] for d in devices]           # いま鳴っていない機器
+        helpers: dict = {}                              # 補助プロセス → それで鳴らしている機器の id
+        state = {"next_try": 0.0, "reported": False, "played": mac}
+
+        def connect() -> None:
+            """見つかっていない機器に（もう一度）つなぐ。"""
+            state["next_try"] = time.monotonic() + LOOP_DEVICE_RETRY
+            if not (self.airplay and self.airplay.available()):
+                if not state["reported"]:
+                    self._log("error", f"{label}: AirPlay の部品が無いので、AirPlay の機器では鳴らせません")
+                    state["reported"] = True
+                return
+            argv = self.airplay.argv([d for d in devices if d["id"] in missing], volume, [str(path)])
             argv[argv.index("--"):argv.index("--")] = ["--until", f"{until.timestamp():.0f}"]
             try:
-                helper = subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                                          start_new_session=True)
-                entry["procs"].append(helper)
+                proc = subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                        start_new_session=True)
             except OSError as exc:
                 self._log("error", f"{label}: AirPlay で鳴らせませんでした: {exc}")
-            if helper and select.select([helper.stdout], [], [], AIRPLAY_CONNECT_TIMEOUT)[0]:
+                return
+            entry["procs"].append(proc)
+            ok: list[str] = []
+            if select.select([proc.stdout], [], [], AIRPLAY_CONNECT_TIMEOUT)[0]:
                 try:
-                    res = json.loads(helper.stdout.readline() or b"{}")
+                    ok = [i for i in json.loads(proc.stdout.readline() or b"{}").get("connected") or []
+                          if i in missing]
                 except ValueError:
-                    res = {}
-                names = {d["id"]: d.get("name") or d["id"] for d in devices}
-                used = [names.get(i, i) for i in res.get("connected") or []]
-            failed = [d.get("name") or d["id"] for d in devices if (d.get("name") or d["id"]) not in used]
-            if failed:
-                self._log("error", f"{label}: AirPlay「{'・'.join(failed)}」で鳴らせなかったので、この Mac でも鳴らします")
-                self._mark(entry["jid"], fallback=True,
-                           note=f"「{'・'.join(failed)}」で鳴らせなかったので、この Mac で鳴らしました")
-                mac = True
-            if used and mac:
-                stop.wait(AIRPLAY_DELAY)
-        elif devices:
-            self._log("error", f"{label}: AirPlay の部品が無いので、この Mac で鳴らします")
-            mac = True
-        if mac:
-            used.append("この Mac")
-        self._mark(entry["jid"], output="・".join(used))
-        if mac:
-            # afplay は -t で長さを切れる。1 回鳴り終わるたびに先頭からまた鳴らす
-            while not stop.is_set():
-                left = (until - datetime.now()).total_seconds()
-                if left <= 0.2:
-                    break
-                try:
-                    proc = subprocess.Popen([self.afplay, "-v", f"{local:.3f}", "-t", f"{left:.1f}", str(path)],
-                                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                                            start_new_session=True)
-                except OSError as exc:
-                    self._log("error", f"{label}: 再生に失敗しました: {exc}")
-                    break
-                entry["procs"].append(proc)
-                if stop.is_set():
-                    self._signal_group(proc, signal.SIGTERM)
-                proc.wait()
+                    ok = []
+            if ok:
+                helpers[proc] = ok
+                for i in ok:
+                    missing.remove(i)
+                state["played"] = True
+                if state["reported"]:
+                    self._log("info", f"{label}: AirPlay「{'・'.join(names[i] for i in ok)}」が見つかったので鳴らし始めました")
+            else:
+                self._signal_group(proc, signal.SIGTERM)
+                proc.communicate()
                 entry["procs"].remove(proc)
-                if proc.returncode not in (0,) and not stop.is_set():
-                    stop.wait(1.0)        # すぐ失敗するときに空回りしない
-        if helper:
-            while helper.poll() is None and not stop.is_set():
-                if datetime.now() >= until + timedelta(seconds=5):
-                    self._signal_group(helper, signal.SIGTERM)
-                    break
-                stop.wait(0.5)
-            if helper.poll() is None:
-                self._signal_group(helper, signal.SIGTERM)
-            helper.communicate()
-        early = datetime.now() < until - timedelta(seconds=5)
+            if missing and not state["reported"]:
+                self._log("error", f"{label}: AirPlay「{'・'.join(names[i] for i in missing)}」が見つからないので、"
+                                   f"{LOOP_DEVICE_RETRY / 60:.0f} 分ごとに探し直します（見つかるまでそこでは鳴らしません）")
+                state["reported"] = True
+
+        def show() -> None:
+            used = [names[i] for ids in helpers.values() for i in ids] + (["この Mac"] if mac else [])
+            self._mark(entry["jid"], output="・".join(used),
+                       missing=[names[i] for i in missing],
+                       note=(f"「{'・'.join(names[i] for i in missing)}」が見つからないので探し直しています"
+                             if missing else None))
+
+        if devices:
+            connect()
+            if helpers and mac:
+                stop.wait(AIRPLAY_DELAY)   # AirPlay は遅れて鳴り始めるので、この Mac もそれに合わせる
+        show()
+        local_thread = None
+        if mac:
+            local_thread = threading.Thread(target=self._loop_local, args=(path, local, until, entry, label),
+                                            name="loop-mac", daemon=True)
+            local_thread.start()
+        while not stop.is_set() and datetime.now() < until - timedelta(seconds=0.2):
+            changed = False
+            for proc in [p for p in helpers if p.poll() is not None]:   # 途中で切れた機器（Wi-Fi が切れたなど）
+                ids = helpers.pop(proc)
+                _out, err = proc.communicate()
+                entry["procs"].remove(proc)
+                self._log("error", f"{label}: AirPlay「{'・'.join(names[i] for i in ids)}」が途中で切れました"
+                                   + (f"（{err.decode('utf-8', 'replace').strip()[:200]}）" if err else ""))
+                missing.extend(ids)
+                state["next_try"] = time.monotonic() + LOOP_RETRY
+                state["reported"] = True
+                changed = True
+            if missing and time.monotonic() >= state["next_try"]:
+                connect()
+                changed = True
+            if changed:
+                show()
+            stop.wait(0.5)
+        for proc in list(helpers):
+            if proc.poll() is None:
+                self._signal_group(proc, signal.SIGTERM)
+            proc.communicate()
+        if local_thread:
+            local_thread.join()
         with self._lock:
             mine = self._loops.get(key) is entry
             if mine:
                 del self._loops[key]
-                if early:   # 途中で切れた（機器が離れたなど）。少し待ってからやり直す
-                    self._retry_at[key] = time.monotonic() + LOOP_RETRY
-                else:
-                    self._dismissed.add(key)       # 時間帯の最後まで鳴らした
+                self._dismissed.add(key)       # 時間帯の最後まで見届けた
         if mine:
-            self._mark(entry["jid"], state="failed" if early else "done", finished=self._now(),
-                       **({"reason": "途中で切れました（少ししてからやり直します）"} if early else {}))
+            if state["played"]:
+                self._mark(entry["jid"], state="done", finished=self._now())
+            else:
+                self._mark(entry["jid"], state="failed", finished=self._now(),
+                           reason=f"「{'・'.join(names[i] for i in missing)}」が時間内に見つからなかったので鳴らしませんでした")
+
+    def _loop_local(self, path: Path, volume: float, until: datetime, entry: dict, label: str) -> None:
+        """この Mac（afplay）で until まで繰り返す。afplay は -t で長さを切れるので、鳴り終わるたびに先頭から。"""
+        stop = entry["stop"]
+        while not stop.is_set():
+            left = (until - datetime.now()).total_seconds()
+            if left <= 0.2:
+                break
+            try:
+                proc = subprocess.Popen([self.afplay, "-v", f"{volume:.3f}", "-t", f"{left:.1f}", str(path)],
+                                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                        start_new_session=True)
+            except OSError as exc:
+                self._log("error", f"{label}: 再生に失敗しました: {exc}")
+                break
+            entry["procs"].append(proc)
+            if stop.is_set():
+                self._signal_group(proc, signal.SIGTERM)
+            proc.wait()
+            entry["procs"].remove(proc)
+            if proc.returncode not in (0,) and not stop.is_set():
+                stop.wait(1.0)        # すぐ失敗するときに空回りしない
 
     def _forget(self, proc: subprocess.Popen) -> None:
         with self._lock:
