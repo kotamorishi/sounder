@@ -8,7 +8,7 @@ import os
 import re
 import threading
 import uuid
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -186,6 +186,18 @@ def validate_schedule(raw: Any, *, keep_id: str | None = None) -> dict[str, Any]
     if kind == "weekly":
         s["time"] = _time(raw.get("time"), "時刻")
         s["days"] = _days(raw.get("days"), required=True)
+        # 何週ごとか（1 = 毎週、2 = 隔週）。2 以上なら week_of（鳴る週のどこかの日。月曜にそろえる）が要る
+        s["every_weeks"] = _int_in(raw.get("every_weeks"), 1, 4, "何週ごと", 1)
+        s["week_of"] = None
+        if s["every_weeks"] > 1:
+            w = raw.get("week_of")
+            if not isinstance(w, str) or not DATE_RE.match(w):
+                raise ValidationError("鳴る週の日付を YYYY-MM-DD 形式で指定してください")
+            try:
+                wd = date.fromisoformat(w)
+            except ValueError:
+                raise ValidationError("鳴る週の日付が存在しません")
+            s["week_of"] = (wd - timedelta(days=wd.weekday())).isoformat()
     elif kind == "monthly":
         s["time"] = _time(raw.get("time"), "時刻")
         s["day_of_month"] = _day_of_month(raw.get("day_of_month"))

@@ -1888,7 +1888,7 @@ function blank() {
   return {
     id: null, name: '', enabled: true, kind: 'weekly', time: `${SL.pad2(now.getHours())}:00`,
     date: SL.isoDate(now),
-    days: [0, 1, 2, 3, 4], every_minutes: 60,
+    days: [0, 1, 2, 3, 4], every_minutes: 60, every_weeks: 1, week_of: SL.isoDate(now),
     day_of_month: String(now.getDate()), month: String(now.getMonth() + 1),
     window: { start: '09:00', end: '21:00' }, lead_times: [], late_times: [], note: '', skip: [], outing: false, proverb: false,
     action: {
@@ -1916,6 +1916,8 @@ function openEditor(sched, opts = {}) {
   if (!draft.date) draft.date = b.date;
   if (!draft.time) draft.time = b.time;
   if (!draft.every_minutes) draft.every_minutes = 60;
+  draft.every_weeks = Number(draft.every_weeks) || 1;
+  if (!draft.week_of) draft.week_of = b.week_of;
   draft.day_of_month = String(draft.day_of_month ?? b.day_of_month);
   draft.month = String(draft.month ?? b.month);
   if (!draft.days || !draft.days.length) draft.days = draft.kind === 'interval' ? [0, 1, 2, 3, 4, 5, 6] : b.days;
@@ -1961,6 +1963,8 @@ function fillEditor() {
   $('#f-win-start2').value = draft.window.start;
   $('#f-win-end2').value = draft.window.end;
   fillSelect($('#f-every'), SL.intervalOptions(), String(draft.every_minutes));
+  fillSelect($('#f-weeks'), SL.weeksOptions(), String(draft.every_weeks));
+  $('#f-week-of').value = draft.week_of;
   fillSelect($('#f-dom'), SL.domOptions(), draft.day_of_month);
   fillSelect($('#f-month'), SL.monthOptions(), draft.month);
   $('#f-note').value = draft.note || '';
@@ -2141,6 +2145,10 @@ function renderRepeatPage() {
   $$('#pg-repeat [data-kind-for]').forEach((e) => {
     e.hidden = !e.dataset.kindFor.split(' ').includes(draft.kind);
   });
+  $('#f-week-of-cell').hidden = draft.every_weeks <= 1;
+  $('#f-week-of-hint').textContent = draft.every_weeks > 1
+    ? `この日を含む週から、${draft.every_weeks}週ごとに鳴ります。交互に鳴らすときは、もう一方の予定を 1 週ずらした日にします。`
+    : '';
   const hint = SL.domHint(draft.day_of_month);
   $('#f-dom-hint').textContent = hint || '「月末」を選ぶと、その月の最後の日に鳴ります。';
   const box = $('#f-days');
@@ -2343,7 +2351,12 @@ function collect() {
       volume: Number(a.volume),
     },
   };
-  if (kind === 'weekly') { payload.time = draft.time; payload.days = draft.days; }
+  if (kind === 'weekly') {
+    payload.time = draft.time;
+    payload.days = draft.days;
+    payload.every_weeks = draft.every_weeks;
+    if (draft.every_weeks > 1) payload.week_of = draft.week_of;
+  }
   if (kind === 'monthly') { payload.time = draft.time; payload.day_of_month = domValue(); }
   if (kind === 'yearly') {
     payload.time = draft.time;
@@ -2825,6 +2838,8 @@ function wire() {
     }
   }
   $('#f-every').addEventListener('change', (e) => { draft.every_minutes = Number(e.target.value); renderEditorValues(); });
+  $('#f-weeks').addEventListener('change', (e) => { draft.every_weeks = Number(e.target.value); renderRepeatPage(); renderEditorValues(); });
+  $('#f-week-of').addEventListener('change', (e) => { if (e.target.value) draft.week_of = e.target.value; renderEditorValues(); });
   $('#f-dom').addEventListener('change', (e) => { draft.day_of_month = e.target.value; renderRepeatPage(); renderEditorValues(); });
   $('#f-month').addEventListener('change', (e) => { draft.month = e.target.value; renderEditorValues(); });
   $$('#f-kind button').forEach((b) => b.addEventListener('click', () => {

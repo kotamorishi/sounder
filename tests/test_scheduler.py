@@ -162,6 +162,32 @@ class TestDescribeMore(unittest.TestCase):
         self.assertEqual(scheduler.describe_day_of_month(5), "毎月5日")
 
 
+class TestEveryWeeks(unittest.TestCase):
+    def test_biweekly_alternates_from_week_of(self):
+        # 2026-12-15(火) の週から隔週。week_of は月曜にそろえる
+        a = sched(days=[1], time="14:50", every_weeks=2, week_of="2026-12-15")
+        b = sched(days=[1], time="14:50", every_weeks=2, week_of="2026-12-22")
+        self.assertEqual(a["week_of"], "2026-12-14")
+        lo, hi = datetime(2026, 12, 1), datetime(2027, 1, 31)
+        days_a = [w.date().isoformat() for w, _, _ in scheduler.events_between(a, lo, hi)]
+        days_b = [w.date().isoformat() for w, _, _ in scheduler.events_between(b, lo, hi)]
+        self.assertEqual(days_a, ["2026-12-01", "2026-12-15", "2026-12-29", "2027-01-12", "2027-01-26"])
+        self.assertEqual(days_b, ["2026-12-08", "2026-12-22", "2027-01-05", "2027-01-19"])
+        self.assertTrue(scheduler.describe(a).startswith("隔週火曜 14:50"))
+        self.assertTrue(scheduler.describe(sched(every_weeks=3, week_of="2026-12-15")).startswith("3週ごと平日"))
+
+    def test_every_weeks_defaults_and_validation(self):
+        s = sched()
+        self.assertEqual((s["every_weeks"], s["week_of"]), (1, None))
+        self.assertTrue(scheduler.describe(s).startswith("平日"))
+        with self.assertRaises(config.ValidationError):
+            sched(every_weeks=2)
+        with self.assertRaises(config.ValidationError):
+            sched(every_weeks=5, week_of="2026-12-15")
+        with self.assertRaises(config.ValidationError):
+            sched(every_weeks=2, week_of="2026-02-30")
+
+
 class TestIntervalAnchor(unittest.TestCase):
     def test_anchor_before_the_window_is_stepped_forward(self):
         s = sched(kind="interval", every_minutes=45, anchor="08:00",

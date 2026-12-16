@@ -105,7 +105,7 @@
   /** 編集画面のその場プレビュー。サーバの describe() と同じ言い方に揃えている。 */
   function describeRecurrence(d) {
     var base;
-    if (d.kind === 'weekly') base = describeDays(d.days) + ' ' + (d.time || '');
+    if (d.kind === 'weekly') base = weeksPrefix(d) + describeDays(d.days) + ' ' + (d.time || '');
     else if (d.kind === 'monthly') base = describeDom(d.day_of_month) + ' ' + (d.time || '');
     else if (d.kind === 'yearly') {
       base = '毎年' + d.month + '月' + describeDom(d.day_of_month, true) + ' ' + (d.time || '');
@@ -218,6 +218,20 @@
     return (lates || []).map(function (m) { return m + '分後'; }).join('・');
   }
 
+  /** 隔週などの頭につける言葉 '隔週' / '3週ごと'（毎週なら空）。サーバの weeks_prefix() と同じ */
+  function weeksPrefix(d) {
+    var n = d.kind === 'weekly' ? Number(d.every_weeks) || 1 : 1;
+    if (n <= 1) return '';
+    return n === 2 ? '隔週' : n + '週ごと';
+  }
+
+  /** 毎週の予定の「間隔」の選択肢 */
+  function weeksOptions() {
+    return [1, 2, 3, 4].map(function (n) {
+      return { value: String(n), label: n === 1 ? '毎週' : (n === 2 ? '隔週（2週ごと）' : n + '週ごと') };
+    });
+  }
+
   /** 毎月・毎年の日付 '毎月25日' / '毎月末' / '毎年1月1日' / '毎年2月末' */
   function dateRule(s) {
     if (s.kind === 'monthly') return describeDom(s.day_of_month);
@@ -232,7 +246,7 @@
       var dl = daysLabel(d.days);
       return d.every_minutes + '分ごと' + (dl === '毎日' ? '' : ' · ' + dl);
     }
-    return daysLabel(d.days);
+    return weeksPrefix(d) + daysLabel(d.days);
   }
 
   /** 一覧の行: 大きく出す時刻（mid=true は少し小さい字で出す長さのもの） */
@@ -253,7 +267,7 @@
     } else if (s.kind === 'monthly' || s.kind === 'yearly') {
       parts = [s.name, ' · ' + dateRule(s)];
     } else {
-      parts = [s.name, ' · ' + daysLabel(s.days)];
+      parts = [s.name, ' · ' + weeksPrefix(s) + daysLabel(s.days)];
     }
     if (skipLabel(s.skip)) parts.push('（' + skipLabel(s.skip) + '）');
     return parts;
@@ -369,7 +383,7 @@
     describeDays: describeDays, describeDom: describeDom, describeRecurrence: describeRecurrence,
     describeQuiet: describeQuiet, volumePct: volumePct, isPast: isPast, skipLabel: skipLabel,
     domOptions: domOptions, monthOptions: monthOptions, intervalOptions: intervalOptions,
-    domHint: domHint,
+    domHint: domHint, weeksPrefix: weeksPrefix, weeksOptions: weeksOptions,
     SECTIONS: SECTIONS, shortHM: shortHM, daysLabel: daysLabel, onceLabel: onceLabel,
     leadLabel: leadLabel, lateLabel: lateLabel, dateRule: dateRule, repeatSummary: repeatSummary, rowTime: rowTime,
     rowLabelParts: rowLabelParts, sortKey: sortKey, inQuiet: inQuiet, quietState: quietState,

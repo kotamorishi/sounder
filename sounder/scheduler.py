@@ -51,6 +51,21 @@ def _matches_day_of_month(want, day: date) -> bool:
     return day.day == want
 
 
+def on_week(sched: dict, day: date) -> bool:
+    """隔週など（every_weeks が 2 以上）の毎週の予定で、その日が鳴る週か。week_of の週から数える。"""
+    n = int(sched.get("every_weeks") or 1)
+    if n <= 1 or not sched.get("week_of"):
+        return True
+    monday = day - timedelta(days=day.weekday())
+    return ((monday - date.fromisoformat(sched["week_of"])).days // 7) % n == 0
+
+
+def weeks_prefix(sched: dict) -> str:
+    """「隔週」「3週ごと」（毎週なら空）。"""
+    n = int(sched.get("every_weeks") or 1) if sched.get("kind") == "weekly" else 1
+    return "" if n <= 1 else ("隔週" if n == 2 else f"{n}週ごと")
+
+
 def day_occurrences(sched: dict, day: date, *, ignore_skip: bool = False
                     ) -> list[tuple[datetime, str, int]]:
     """その日が基準日となる発火時刻を (時刻, 種別, 予告分) で返す。
@@ -66,7 +81,7 @@ def day_occurrences(sched: dict, day: date, *, ignore_skip: bool = False
     mains: list[datetime] = []
 
     if kind == "weekly":
-        if day.weekday() in sched["days"]:
+        if day.weekday() in sched["days"] and on_week(sched, day):
             mains.append(_at(day, _minutes(sched["time"])))
     elif kind == "monthly":
         if _matches_day_of_month(sched["day_of_month"], day):
@@ -310,7 +325,7 @@ def describe(sched: dict) -> str:
     """UI とログ用の 1 行説明。"""
     kind = sched["kind"]
     if kind == "weekly":
-        base = f"{describe_days(sched['days'])} {sched['time']}"
+        base = f"{weeks_prefix(sched)}{describe_days(sched['days'])} {sched['time']}"
     elif kind == "monthly":
         base = f"{describe_day_of_month(sched['day_of_month'])} {sched['time']}"
     elif kind == "yearly":

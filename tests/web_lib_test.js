@@ -77,6 +77,14 @@ eq(SL.describeRecurrence({ kind: 'weekly', time: '08:15', days: [0], lead_times:
    '月曜 08:15（10分前・5分前に予告）', 'describeRecurrence 予告つき');
 eq(SL.describeRecurrence({ kind: 'weekly', time: '08:37', days: [0], late_times: [3, 5] }),
    '月曜 08:37（3分後・5分後に過ぎたお知らせ）', 'describeRecurrence 過ぎたお知らせ');
+eq(SL.describeRecurrence({ kind: 'weekly', time: '14:50', days: [1], every_weeks: 2 }),
+   '隔週火曜 14:50', 'describeRecurrence 隔週');
+eq(SL.weeksPrefix({ kind: 'weekly', every_weeks: 3 }), '3週ごと', 'weeksPrefix 3週');
+eq(SL.weeksPrefix({ kind: 'monthly', every_weeks: 2 }), '', 'weeksPrefix 毎週以外は空');
+eq(SL.weeksOptions().map(function (o) { return o.value; }), ['1', '2', '3', '4'], 'weeksOptions');
+eq(SL.repeatSummary({ kind: 'weekly', days: [1], every_weeks: 2 }), '隔週火', 'repeatSummary 隔週');
+eq(SL.rowLabelParts({ kind: 'weekly', name: 'ゴミ', days: [1], every_weeks: 2, skip: [] }),
+   ['ゴミ', ' · 隔週火'], 'rowLabelParts 隔週');
 eq(SL.describeRecurrence({ kind: 'monthly', time: '10:00', day_of_month: '25' }),
    '毎月25日 10:00', 'describeRecurrence 毎月');
 eq(SL.describeRecurrence({ kind: 'monthly', time: '10:00', day_of_month: 'last' }),
