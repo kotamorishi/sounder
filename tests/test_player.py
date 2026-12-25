@@ -184,6 +184,54 @@ class TestVoices(Base):
         self.p.say = "/nonexistent/say"
         self.assertEqual(self.p.voices(), [])
 
+    def expire(self):
+        say, at, voices = self.p._say_cache
+        self.p._say_cache = (say, at - player_mod.SAY_VOICES_TTL - 1, voices)
+
+    def wait_refresh(self):
+        self.assertTrue(self.p._say_lock.acquire(timeout=5))
+        self.p._say_lock.release()
+
+    def names(self):
+        return [v["name"] for v in self.p.voices()]
+
+    def test_old_list_is_returned_at_once_and_refreshed_behind(self):
+        self.assertEqual(self.names(), ["Kyoko", "Alex"])
+        go, calls = threading.Event(), []
+
+        def slow():
+            calls.append(1)
+            go.wait(5)
+            return [{"name": "Otoya", "locale": "ja_JP"}]
+        self.p._list_say_voices = slow
+        self.assertEqual(self.names(), ["Kyoko", "Alex"])
+        self.assertEqual(calls, [])                         # まだ新しいので取り直さない
+        self.expire()
+        for _ in range(3):
+            self.assertEqual(self.names(), ["Kyoko", "Alex"])   # 取り直しを待たない
+        go.set()
+        self.wait_refresh()
+        self.assertEqual(self.names(), ["Otoya"])
+        self.assertEqual(calls, [1])                        # 裏で取り直すのは 1 回だけ
+
+    def test_old_list_is_kept_when_refresh_fails(self):
+        self.names()
+        self.p._list_say_voices = lambda: []
+        self.expire()
+        self.names()
+        self.wait_refresh()
+        self.assertEqual(self.names(), ["Kyoko", "Alex"])
+
+    def test_empty_list_is_not_fetched_every_time(self):
+        calls = []
+        self.p._list_say_voices = lambda: calls.append(1) or []
+        self.names()
+        self.names()
+        self.assertEqual(calls, [1])
+        self.expire()
+        self.names()
+        self.assertEqual(calls, [1, 1])
+
 
 class TestPlay(Base):
     settings = {"default_volume": 0.6, "default_voice": "Kyoko", "speak_rate": 180}

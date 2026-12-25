@@ -734,6 +734,8 @@ def serve(home: Path, host: str, port: int, token: str | None) -> int:
         return 1
 
     app.scheduler.start()
+    # 声の一覧は取るのに時間がかかるので、最初に画面を開かれる前に用意しておく
+    threading.Thread(target=app.player.voices, daemon=True).start()
     shown = host if host not in ("0.0.0.0", "::") else "127.0.0.1"
     url = f"http://{shown}:{port}/"
     if token:

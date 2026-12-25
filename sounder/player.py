@@ -62,6 +62,9 @@ class SoundNotFound(Exception):
     """指定されたサウンドが見つからない。"""
 
 
+SAY_VOICES_TTL = 60   # say の声の一覧を、これより古ければ裏で取り直す（秒）
+
+
 class Player:
     """再生を直列化し、停止できるようにする。
 
@@ -93,6 +96,8 @@ class Player:
         self._tmpdir = Path(tempfile.mkdtemp(prefix="sounder-say-"))
         self.afplay = shutil.which("afplay")
         self.say = shutil.which("say")
+        self._say_cache: tuple | None = None      # (say の場所, 取った時刻, 声の一覧)
+        self._say_lock = threading.Lock()
         # 機械学習の読み上げエンジン（neural.NeuralTTS / neural.AivisTTS）
         self.tts = list(tts or [])
         # say で作った読み上げも取っておく（無ければ毎回作って消す）
@@ -237,13 +242,36 @@ class Player:
         return next((e for e in self.tts if e.handles(voice)), None)
 
     def _say_voices(self) -> list[dict]:
-        """say の声の一覧。画面の更新のたびに呼ばれるので、1 分だけ覚えておく。"""
-        cached = getattr(self, "_say_cache", None)
-        if cached and cached[0] == self.say and time.monotonic() - cached[1] < 60:
-            return cached[2]
-        voices = self._list_say_voices()
-        self._say_cache = (self.say, time.monotonic(), voices)
-        return voices
+        """say の声の一覧。取るのに 0.4 秒ほどかかるので覚えておく。
+
+        SAY_VOICES_TTL より古ければ、覚えている一覧をすぐ返して、裏で取り直す（画面を待たせない）。
+        """
+        def fresh(c):
+            return time.monotonic() - c[1] < SAY_VOICES_TTL
+
+        def usable(c):   # 古くても、声が入っていれば使える
+            return bool(c) and c[0] == self.say and (bool(c[2]) or fresh(c))
+
+        cached = self._say_cache
+        if not usable(cached):
+            with self._say_lock:   # 起動時の用意と重なったら、二重に取らずに待つ
+                cached = self._say_cache
+                if not usable(cached):
+                    cached = self._say_cache = (self.say, time.monotonic(), self._list_say_voices())
+        elif not fresh(cached) and self._say_lock.acquire(blocking=False):
+            try:
+                threading.Thread(target=self._refresh_say_voices, args=(cached,), daemon=True).start()
+            except RuntimeError:   # スレッドを作れなかった。次に呼ばれたときに取り直す
+                self._say_lock.release()
+        return cached[2]
+
+    def _refresh_say_voices(self, old: tuple) -> None:
+        """裏で声の一覧を取り直す（_say_lock を持った状態で呼ばれ、終わったら放す）。"""
+        try:
+            # 取れなかったら前の一覧を使い続け、しばらくしてから試し直す
+            self._say_cache = (old[0], time.monotonic(), self._list_say_voices() or old[2])
+        finally:
+            self._say_lock.release()
 
     def _list_say_voices(self) -> list[dict]:
         if not self.say:
