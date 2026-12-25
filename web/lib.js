@@ -73,6 +73,15 @@
     return (d.getMonth() + 1) + '/' + d.getDate() + '(' + DAYS[(d.getDay() + 6) % 7] + ') ' + hm;
   }
 
+  /** Mac につながらないときに出す文。syncedAt は最後に読み込めた時刻（ミリ秒。まだなら 0） */
+  function offlineText(syncedAt, now) {
+    if (!syncedAt) return 'Mac につながりません';
+    var min = Math.floor(((now || new Date()) - syncedAt) / 60000);
+    var ago = min < 1 ? '1分以内' : min < 60 ? min + '分前'
+      : min < 1440 ? Math.floor(min / 60) + '時間前' : Math.floor(min / 1440) + '日前';
+    return 'Mac につながりません（最終更新 ' + ago + '）';
+  }
+
   /** 残り時間 'あと7時間50分'。過ぎていれば空文字 */
   function fmtCountdown(iso, now) {
     var ms = parseLocal(iso) - (now || new Date());
@@ -398,7 +407,7 @@
   root.SL = {
     DAYS: DAYS, pad2: pad2, isoDate: isoDate, parseLocal: parseLocal, addDays: addDays,
     weekStart: weekStart, sameDay: sameDay, weekRangeLabel: weekRangeLabel,
-    fmtClock: fmtClock, fmtWhen: fmtWhen, fmtCountdown: fmtCountdown,
+    fmtClock: fmtClock, fmtWhen: fmtWhen, fmtCountdown: fmtCountdown, offlineText: offlineText,
     describeDays: describeDays, describeDom: describeDom, describeRecurrence: describeRecurrence,
     describeQuiet: describeQuiet, settingValues: settingValues, volumePct: volumePct, isPast: isPast, skipLabel: skipLabel,
     domOptions: domOptions, monthOptions: monthOptions, intervalOptions: intervalOptions,

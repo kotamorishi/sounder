@@ -1213,3 +1213,35 @@ details.fold:not([open]) { margin-bottom: 4px; }
 .bgm-name { font-size: 17px; }
 .bgm-main .cell-sub { color: var(--ink-2); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bgm-row.is-off .bgm-main { color: var(--ink-off); }
+
+/* ---------------------------------------------------------------- Mac につながらないとき（下タブのすぐ上） */
+.offline {
+  position: fixed;
+  left: 0; right: 0;
+  bottom: calc(var(--tabbar-h) + var(--safe-b));
+  z-index: 39;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  min-height: 44px;
+  padding: 0 calc(16px + var(--safe-r)) 0 calc(16px + var(--safe-l));
+  background: var(--err);
+  color: var(--bg);
+  font-size: 14px;
+  font-weight: 500;
+}
+.offline button {
+  flex: 0 0 auto;
+  min-height: 44px;
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.is-offline .toast { bottom: calc(var(--tabbar-h) + var(--safe-b) + 58px); }
+.is-offline .app, .is-offline .push-scroll { padding-bottom: calc(var(--tabbar-h) + var(--safe-b) + 68px); }

@@ -5,6 +5,8 @@ from __future__ import annotations
 import argparse
 import base64
 import binascii
+import gzip
+import hashlib
 import json
 import mimetypes
 import os
@@ -40,8 +42,12 @@ EXTRA_TYPES = {
     ".webmanifest": "application/manifest+json",
     ".woff2": "font/woff2", ".woff": "font/woff", ".ttf": "font/ttf",
 }
-# 同梱フォントは中身が変わらないので長くキャッシュさせる（それ以外は no-store）
+# 同梱フォントは中身が変わらないので長くキャッシュさせる
 FONT_CACHE = "public, max-age=31536000, immutable"
+# 毎回確かめさせ、中身が同じなら 304 で本文を送らない（画面の JS・CSS と効果音の一覧）
+REVALIDATE = "private, no-cache"
+GZIP_MIN = 1024   # これより小さい応答は圧縮しない
+GZIP_TYPES = ("text/", "application/json", "application/javascript", "application/manifest+json")
 # 合言葉なしでも配る静的ファイル（合言葉の入力画面が使う。秘密は含まない）
 PUBLIC_FILES = {"/icon-180.png", "/icon-192.png", "/icon-512.png", "/icon-maskable-512.png",
                 "/favicon.png", "/manifest.webmanifest", "/sw.js"}
@@ -123,20 +129,38 @@ class Handler(BaseHTTPRequestHandler):
 
     def _send(self, code: int, body: bytes, ctype: str, extra: dict | None = None,
               cache: str = "no-store") -> None:
+        extra = dict(extra or {})
+        if cache == REVALIDATE:
+            # 圧縮の有無で本文が変わるので、弱い ETag にする
+            etag = f'W/"{hashlib.sha256(body).hexdigest()[:20]}"'
+            extra["ETag"] = etag
+            if code == HTTPStatus.OK and etag in (self.headers.get("If-None-Match") or ""):
+                self.send_response(HTTPStatus.NOT_MODIFIED)
+                self.send_header("Cache-Control", cache)
+                for k, v in extra.items():
+                    self.send_header(k, v)
+                self.end_headers()
+                return
+        if len(body) >= GZIP_MIN and ctype.startswith(GZIP_TYPES):
+            extra["Vary"] = "Accept-Encoding"
+            if "gzip" in (self.headers.get("Accept-Encoding") or ""):
+                body = gzip.compress(body, 5)
+                extra["Content-Encoding"] = "gzip"
         self.send_response(code)
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", cache)
         self.send_header("X-Content-Type-Options", "nosniff")
-        for k, v in (extra or {}).items():
+        for k, v in extra.items():
             self.send_header(k, v)
         self.end_headers()
         if self.command != "HEAD":
             self.wfile.write(body)
 
-    def _json(self, data, code: int = 200, extra: dict | None = None) -> None:
+    def _json(self, data, code: int = 200, extra: dict | None = None,
+              cache: str = "no-store") -> None:
         self._send(code, json.dumps(data, ensure_ascii=False).encode("utf-8"),
-                   "application/json; charset=utf-8", extra)
+                   "application/json; charset=utf-8", extra, cache=cache)
 
     def _error(self, code: int, message: str) -> None:
         self._json({"error": message}, code)
@@ -280,7 +304,8 @@ class Handler(BaseHTTPRequestHandler):
         tok = (query.get("t") or [None])[0]
         if tok and self.app.token and secrets.compare_digest(tok, self.app.token):
             extra["Set-Cookie"] = f"sounder_token={tok}; Path=/; SameSite=Strict; Max-Age=31536000"
-        cache = FONT_CACHE if target.parent == web / "fonts" else "no-store"
+        cache = (FONT_CACHE if target.parent == web / "fonts"
+                 else REVALIDATE if target.suffix in (".js", ".css") else "no-store")
         self._send(HTTPStatus.OK, target.read_bytes(), ctype, extra, cache=cache)
 
     # --- API --------------------------------------------------------------
@@ -549,7 +574,8 @@ class Handler(BaseHTTPRequestHandler):
 
         if parts == ["sounds"]:
             if method == "GET":
-                self._json({"sounds": app.player.library()})
+                # 数百 KB あってめったに変わらないので、/api/state とは別に配って使い回させる
+                self._json({"sounds": app.player.library()}, cache=REVALIDATE)
                 return
             if method == "POST":
                 body = self._json_body()
@@ -663,7 +689,6 @@ class Handler(BaseHTTPRequestHandler):
             "now": datetime.now().isoformat(timespec="seconds"),
             "settings": public_settings(app.store.settings),
             "schedules": self._decorate(app.store.schedules()),
-            "sounds": app.player.library(),
             "voices": app.player.voices(),
             "french_voices": app.player.french_voices(),
             "calendars": daysoff.catalog(),

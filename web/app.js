@@ -146,19 +146,59 @@ function fillSelect(sel, options, value) {
 
 // ---------------------------------------------------------------- 通信
 
-async function api(method, path, body) {
+const OFFLINE_MSG = 'サーバに接続できませんでした';
+let netFails = 0;         // 続けてつながらなかった回数
+let syncedAt = 0;         // 最後に読み込めた時刻（0 = まだ一度も読み込めていない）
+let needRefresh = true;   // つながったら全体を読み直す（最初の読み込みと、切れたあと）
+
+/** つながったか・つながらなかったかを覚えて、続けて 2 回だめなら画面に出す。
+    1 回だけなら（スマホの復帰直後など）すぐ試し直して様子を見る */
+function noteConnection(ok) {
+  if (ok) netFails = 0;
+  else {
+    netFails += 1;
+    if (netFails === 1) setTimeout(poll, 2000);
+    else needRefresh = true;
+  }
+  renderOffline();
+}
+
+function renderOffline() {
+  const off = netFails >= 2;
+  const bar = $('#offline');
+  document.documentElement.classList.toggle('is-offline', off);
+  if (bar.hidden === off) bar.hidden = !off;
+  const text = off ? SL.offlineText(syncedAt) : '';
+  if ($('#offline-text').textContent !== text) $('#offline-text').textContent = text;
+}
+
+/** timeout（ミリ秒）を渡すと、返事が無いときにそこで諦める（Mac が寝ていると長く待たされるため） */
+async function api(method, path, body, timeout) {
   const opt = { method, headers: {} };
+  let timer = null;
+  if (timeout && typeof AbortController !== 'undefined') {
+    const ac = new AbortController();
+    opt.signal = ac.signal;
+    timer = setTimeout(() => ac.abort(), timeout);
+  }
   if (body !== undefined) {
     opt.headers['Content-Type'] = 'application/json';
     opt.body = JSON.stringify(body);
   }
-  let res;
+  let res, text;
   try {
     res = await fetch(path, opt);
+    text = await res.text();
   } catch (e) {
-    throw new Error('サーバに接続できませんでした');
+    noteConnection(false);
+    throw new Error(OFFLINE_MSG);
+  } finally {
+    clearTimeout(timer);
   }
-  const text = await res.text();
+  // Tailscale 経由だと、本体が止まっているときは中継が 502 などを返す
+  const down = res.status >= 502 && res.status <= 504;
+  noteConnection(!down);
+  if (down) throw new Error(OFFLINE_MSG);
   let data = {};
   if (text) { try { data = JSON.parse(text); } catch { /* 空でよい */ } }
   if (!res.ok) throw new Error(data.error || `エラー (${res.status})`);
@@ -234,6 +274,7 @@ function whatParts(a) {
 // ---------------------------------------------------------------- 予定（ホーム）
 
 function renderBanner() {
+  if (!syncedAt) return;   // まだ読み込めていないのに「予定がありません」と出さない
   const box = $('#banner');
   box.textContent = '';
   box.className = 'banner';
@@ -1170,8 +1211,12 @@ function applyNow(data) {
 
 async function refresh() {
   try {
-    const data = await api('GET', '/api/state');
-    state = Object.assign(state, data);
+    // 効果音の一覧は大きいので別に取る（変わっていなければブラウザの取り置きが使われる）
+    const [data, lib] = await Promise.all([
+      api('GET', '/api/state', undefined, 20000), api('GET', '/api/sounds', undefined, 20000)]);
+    state = Object.assign(state, data, { sounds: lib.sounds });
+    syncedAt = Date.now();
+    needRefresh = false;
     renderAll();
     if (currentTab === 'timeline') await loadTimeline(false);
   } catch (e) {
@@ -1181,7 +1226,9 @@ async function refresh() {
 
 async function poll() {
   try {
-    const data = await api('GET', '/api/now');
+    const data = await api('GET', '/api/now', undefined, 6000);
+    if (needRefresh) { await refresh(); return; }
+    syncedAt = Date.now();
     state.next_events = data.next_events;
     state.playing = !!data.playing;
     if ($('#push-log').hidden) state.log = data.log;
@@ -2917,6 +2964,16 @@ function wire() {
     if (currentTab === 'timeline' && e.key === 'ArrowRight') shiftWeek(1);
   });
 
+  // つながらないとき
+  $('#offline-retry').addEventListener('click', async () => {
+    const btn = $('#offline-retry');
+    btn.disabled = true;
+    btn.textContent = '確認中…';
+    await poll();
+    btn.disabled = false;
+    btn.textContent = '再接続';
+  });
+
   // 画面が見えていない間はポーリングを止める
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) { clearInterval(pollTimer); pollTimer = null; }
@@ -2931,7 +2988,7 @@ showTab(viewFromHash(), true);
 refresh();
 startPolling();
 // 「あと○分」と現在線は、通信を待たずに 15 秒ごとに描き直す
-setInterval(() => { renderBanner(); tickTimeline(); }, 15000);
+setInterval(() => { renderBanner(); tickTimeline(); renderOffline(); }, 15000);
 
 // HTTPS（Tailscale など）で開いたときは PWA としてサービスワーカーを入れる（http の LAN 直では使えない）
 if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator && window.isSecureContext) {

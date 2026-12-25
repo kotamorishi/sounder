@@ -215,8 +215,6 @@ var FAKE = {
       { id: 'e', name: '時報', enabled: true, kind: 'interval', every_minutes: 7,
         window: { start: '21:00', end: '23:30' }, days: [0, 1, 2, 3, 4, 5, 6], lead_times: [],
         action: { type: 'sound', sound: 'builtin:ding', volume: 0.6, repeat: 1 } }],
-    sounds: { builtin: [{ ref: 'builtin:ding', label: 'ピーン' }],
-              user: [{ ref: 'user:a.mp3', label: 'a.mp3' }], system: [] },
     voices: [{ name: 'Kyoko', locale: 'ja_JP' }, { name: 'Alex', locale: 'en_US' }],
     next_events: [{ schedule_id: 'a', name: 'てすと', tag: 'lead', lead: 10, quiet: true,
                     at: '2026-09-24T08:05:00' }],
@@ -224,6 +222,8 @@ var FAKE = {
     started_at: '2026-09-24T00:00:00',
     builtin_labels: { 'builtin:ding': 'ピーン' },
   },
+  '/api/sounds': { sounds: { builtin: [{ ref: 'builtin:ding', label: 'ピーン' }],
+                            user: [{ ref: 'user:a.mp3', label: 'a.mp3' }], system: [] } },
   '/api/now': { next_events: [], log: [], playing: false },
   '/api/calendar': {
     start: '2026-09-21', master_enabled: true,

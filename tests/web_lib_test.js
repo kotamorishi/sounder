@@ -114,6 +114,10 @@ eq(SL.settingValues({
    'settingValues 全部オン');
 eq(SL.settingValues({ settings: { ai: { enabled: true, provider: 'anthropic' } } }).ai,
    'API キーが未設定', 'settingValues キーなし');
+eq(SL.offlineText(0, NOW), 'Mac につながりません', 'offlineText まだ読み込めていない');
+eq([20, 180, 7200, 180000].map(function (s) { return SL.offlineText(NOW - s * 1000, NOW); }),
+   ['1分以内', '3分前', '2時間前', '2日前'].map(function (t) { return 'Mac につながりません（最終更新 ' + t + '）'; }),
+   'offlineText 経過');
 eq(SL.describeQuiet(null), '禁止時間は使っていません。夜中でも予定どおり鳴ります。', 'describeQuiet なし');
 eq(SL.describeQuiet({ enabled: false }), '禁止時間は使っていません。夜中でも予定どおり鳴ります。', 'describeQuiet オフ');
 eq(SL.describeQuiet({ enabled: true, start: '23:00', end: '07:00' }),

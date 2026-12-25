@@ -1,6 +1,7 @@
 """HTTP サーバのテスト。実際にポートを開いて叩く。音は出さない。"""
 
 import base64
+import gzip
 import json
 import os
 import shutil
@@ -207,11 +208,53 @@ class TestStatic(ServerCase):
             self.assertEqual(server_mod.EXTRA_TYPES[suffix], ctype)
 
     def test_only_fonts_get_the_long_cache(self):
-        for path in ("/", "/style.css", "/app.js", "/lib.js", "/icon-180.png",
-                     "/fonts/../style.css"):
+        for path, cache in (("/", "no-store"), ("/icon-180.png", "no-store"),
+                            ("/style.css", "private, no-cache"), ("/app.js", "private, no-cache"),
+                            ("/lib.js", "private, no-cache"), ("/fonts/../style.css", "private, no-cache")):
             code, _b, res = self.req("GET", path)
             self.assertEqual(code, 200, path)
-            self.assertEqual(res.headers["Cache-Control"], "no-store", path)
+            self.assertEqual(res.headers["Cache-Control"], cache, path)
+
+    def test_unchanged_files_are_not_sent_again(self):
+        for path in ("/app.js", "/style.css", "/api/sounds"):
+            _c, _b, res = self.req("GET", path)
+            etag = res.headers["ETag"]
+            code, body, again = self.req("GET", path, headers={"If-None-Match": etag})
+            self.assertEqual((code, body, again.headers["ETag"]), (304, b"", etag), path)
+            code, body, _r = self.req("GET", path, headers={"If-None-Match": 'W/"old"'})
+            self.assertEqual(code, 200, path)
+            self.assertTrue(body)
+
+    def test_not_modified_keeps_the_connection_usable(self):
+        conn = HTTPConnection("127.0.0.1", self.httpd.server_address[1], timeout=10)
+        self.addCleanup(conn.close)
+        conn.request("GET", "/app.js")
+        r = conn.getresponse()
+        r.read()
+        conn.request("GET", "/app.js", headers={"If-None-Match": r.headers["ETag"]})
+        r = conn.getresponse()
+        self.assertEqual((r.status, r.read()), (304, b""))
+        conn.request("GET", "/api/now")
+        r = conn.getresponse()
+        self.assertEqual(r.status, 200)
+        self.assertIn("next_events", json.loads(r.read()))
+
+    def test_large_text_is_compressed_when_accepted(self):
+        for path in ("/", "/app.js", "/api/state"):
+            _c, plain, res = self.req("GET", path)
+            self.assertIsNone(res.headers["Content-Encoding"], path)
+            r = urllib.request.Request(self.base + path, headers={"Accept-Encoding": "gzip"})
+            with urllib.request.urlopen(r, timeout=10) as res:
+                packed = res.read()
+                self.assertEqual(res.headers["Content-Encoding"], "gzip", path)
+                self.assertEqual(int(res.headers["Content-Length"]), len(packed))
+            if path != "/api/state":   # state は時刻が入るので、中身は比べない
+                self.assertEqual(gzip.decompress(packed), plain)
+            else:
+                self.assertIn("settings", json.loads(gzip.decompress(packed)))
+        # 圧縮済みのフォントはそのまま送る
+        _c, _b, res = self.req("GET", "/fonts/MPLUSRounded1c-Bold.woff2", headers={"Accept-Encoding": "gzip"})
+        self.assertIsNone(res.headers["Content-Encoding"])
 
     def test_missing_font(self):
         self.err("GET", "/fonts/nope.woff2", expect=404)
@@ -220,11 +263,12 @@ class TestStatic(ServerCase):
 class TestState(ServerCase):
     def test_state_has_everything_the_ui_needs(self):
         d = self.ok("GET", "/api/state")
-        for key in ("now", "settings", "schedules", "sounds", "voices",
+        for key in ("now", "settings", "schedules", "voices",
                     "next_events", "log", "playing", "started_at", "builtin_labels"):
             self.assertIn(key, d)
         self.assertEqual(d["schedules"], [])
-        self.assertTrue(d["sounds"]["builtin"])
+        self.assertNotIn("sounds", d)   # 大きいので /api/sounds で別に配る
+        self.assertTrue(self.ok("GET", "/api/sounds")["sounds"]["builtin"])
         self.assertEqual([v["name"] for v in d["voices"]][0], "Kyoko (Japanese (Japan))")
 
     def test_now_is_small_and_live(self):
@@ -590,7 +634,7 @@ class TestSecurity(ServerCase):
         def boom():
             raise RuntimeError("こわれた")
         self.app.player.library = boom
-        code, data, _res = self.req("GET", "/api/state")
+        code, data, _res = self.req("GET", "/api/sounds")
         self.assertEqual(code, 500)
         self.assertIn("こわれた", data["error"])
         self.assertTrue(any(e["level"] == "error" for e in self.app.log.recent()))
