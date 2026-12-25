@@ -147,6 +147,25 @@
     return q.start + ' から ' + q.end + ' までに来た予定は鳴らしません' + wrap + '。';
   }
 
+  /** 設定の入口の右に出す、いまの状態。キーは画面の #val-○○ に対応する */
+  function settingValues(state) {
+    var s = state.settings || {}, feed = state.calendar_feed || {}, w = state.weather || {};
+    var q = s.quiet_hours || {}, cal = s.calendar || {}, ai = s.ai || {}, loc = w.location || {};
+    var brief = ai.briefing || {}, closure = ai.closure || {}, bgm = s.bgm || [];
+    var on = bgm.filter(function (b) { return b.enabled; }).length;
+    return {
+      bgm: on ? on + '件オン' : (bgm.length ? 'オフ' : 'なし'),
+      quiet: q.enabled ? shortHM(q.start) + '〜' + shortHM(q.end) : 'オフ',
+      cal: !feed.installed ? '未設定' : feed.status !== 'authorized' ? '許可が必要'
+        : !cal.enabled ? 'オフ' : 'オン',
+      weather: loc.lat == null ? '場所が未設定' : w.status === 'error' ? '取得できません' : loc.name || '',
+      ai: !ai.enabled ? 'オフ' : ai.provider !== 'anthropic' ? '手元の AI'
+        : ai.claude_api_key_set ? 'Claude' : 'API キーが未設定',
+      brief: brief.enabled ? shortHM(brief.time) : 'オフ',
+      closure: closure.enabled ? shortHM(closure.time) : 'オフ',
+    };
+  }
+
   function volumePct(v) { return Math.round((v == null ? 0.6 : Number(v)) * 100) + '%'; }
 
   /** 1〜31 と「月末」の選択肢 */
@@ -381,7 +400,7 @@
     weekStart: weekStart, sameDay: sameDay, weekRangeLabel: weekRangeLabel,
     fmtClock: fmtClock, fmtWhen: fmtWhen, fmtCountdown: fmtCountdown,
     describeDays: describeDays, describeDom: describeDom, describeRecurrence: describeRecurrence,
-    describeQuiet: describeQuiet, volumePct: volumePct, isPast: isPast, skipLabel: skipLabel,
+    describeQuiet: describeQuiet, settingValues: settingValues, volumePct: volumePct, isPast: isPast, skipLabel: skipLabel,
     domOptions: domOptions, monthOptions: monthOptions, intervalOptions: intervalOptions,
     domHint: domHint, weeksPrefix: weeksPrefix, weeksOptions: weeksOptions,
     SECTIONS: SECTIONS, shortHM: shortHM, daysLabel: daysLabel, onceLabel: onceLabel,

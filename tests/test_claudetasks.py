@@ -60,7 +60,7 @@ class Base(unittest.TestCase):
         self.addCleanup(daysoff.EXTRA_CLOSURES.clear)
 
 
-SCHEDULE = {"name": "ゴミ出し", "kind": "weekly", "time": "07:30", "days": [1, 4], "date": "", "day_of_month": "",
+SCHEDULE = {"name": "ゴミ出し", "kind": "weekly", "time": "07:30", "days": [1, 4], "every_weeks": 1, "week_of": "", "date": "", "day_of_month": "",
             "month": 0, "every_minutes": 0, "window_start": "", "window_end": "", "lead_times": [15],
             "speak_text": "ゴミ出しの時間です。", "sound": "builtin:doorbell", "lead_speak_remaining": True,
             "skip": ["on_holidays"], "outing": False, "note": "", "understood": True}
@@ -78,6 +78,13 @@ class TestParseSchedule(Base):
         body = FakeClaude.bodies[0]
         self.assertEqual(body["output_config"]["format"]["type"], "json_schema")
         self.assertIn("2026-10-11（日曜日）", body["messages"][0]["content"])
+
+    def test_biweekly(self):
+        for week_of, monday in (("2026-12-29", "2026-12-28"), ("", "2026-12-28"), ("2027-01-05", "2027-01-04")):
+            FakeClaude.replies = [text_reply({**SCHEDULE, "days": [1], "every_weeks": 2, "week_of": week_of})]
+            raw = claudetasks.parse_schedule(self.ai, SETTINGS, "隔週火曜にゴミ出し", today=date(2026, 12, 25))
+            s = config.validate_schedule(raw)
+            self.assertEqual((s["kind"], s["days"], s["every_weeks"], s["week_of"]), ("weekly", [1], 2, monday))
 
     def test_not_understood(self):
         FakeClaude.replies = [text_reply({**SCHEDULE, "understood": False})]

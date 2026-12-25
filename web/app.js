@@ -631,6 +631,8 @@ function renderSettings() {
   renderOutingSettings();
   const neural = state.voices.filter((v) => 'asleep' in v);
   $('#tts-idle-block').hidden = !neural.length;
+  const vals = SL.settingValues(state);
+  for (const k of Object.keys(vals)) $('#val-' + k).textContent = vals[k];
   const idle = String(st.tts_idle_minutes ?? 30);
   fillSelect($('#set-tts-idle'), TTS_IDLE_OPTIONS, idle);
   const asleep = neural.length && neural.every((v) => v.asleep);
@@ -759,6 +761,7 @@ function openPush(id) {
   const p = $(id);
   p.classList.remove('is-leaving');
   p.hidden = false;
+  p.querySelector('.push-scroll').scrollTop = 0;
   document.documentElement.classList.add('is-locked');
   const back = p.querySelector('[data-back]');
   setTimeout(() => back && back.focus({ preventScroll: true }), 50);
@@ -1494,7 +1497,7 @@ async function uploadBgmSound(file) {
 // --- 天気（WeatherKit の補助アプリ）
 function renderWeatherSettings() {
   const w = state.weather || {};
-  $('#weather-block').hidden = !w.installed;
+  $('#go-weather').hidden = !w.installed;
   if (!w.installed) return;
   const loc = w.location || {};
   if (document.activeElement !== $('#weather-q') && !$('#weather-q').value) $('#weather-q').value = loc.name || '';
@@ -1695,7 +1698,7 @@ function renderAISettings() {
   const a = aiSettings();
   setSwitch($('#ai-enabled'), !!a.enabled);
   const claude = a.provider === 'anthropic';
-  $$('#ai-block [data-ai-only]').forEach((n) => {
+  $$('#push-ai [data-ai-only]').forEach((n) => {
     n.hidden = !a.enabled || (n.dataset.provider && n.dataset.provider !== a.provider);
   });
   $('#ai-provider').value = a.provider || 'openai';
@@ -2754,6 +2757,7 @@ function wire() {
     renderVoiceList($('#set-voice-list'), state.settings.default_voice, (v) => { saveSettings({ default_voice: v }, '声を保存しました'); previewSpeech({ voice: v, rate: Number($('#set-rate').value), volume: Number($('#set-volume').value) }); });
     openPush('#push-voice');
   });
+  $$('[data-open]').forEach((b) => b.addEventListener('click', () => openPush('#' + b.dataset.open)));
   $('#log-btn').addEventListener('click', () => { renderLog(); openPush('#push-log'); loadLog(); });
   $('#bgm-add').addEventListener('click', () => openBgm(null));
   $('#bgm-save').addEventListener('click', saveBgm);

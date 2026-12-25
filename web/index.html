@@ -137,20 +137,11 @@
         </div>
         <button type="button" class="cell cell-button" id="stop-btn">いま鳴っている音を止める</button>
       </div>
-      <p class="footnote">オフにすると、予定を消さずに全部止められます。止めるボタンは、順番待ちの音もまとめて取り消します。</p>
+      <p class="footnote">オフにすると、予定を消さずに全部止められます。</p>
     </div>
 
     <div class="group-block">
-      <h2 class="group-head">時間帯で流す</h2>
-      <div class="group">
-        <div id="bgm-list"></div>
-        <button type="button" class="cell cell-button" id="bgm-add">時間帯を追加</button>
-      </div>
-      <p class="footnote">毎日決まった時間帯のあいだ、サウンド（アップロードした MP3 など）を切れ目なく繰り返し流します。HomePod など AirPlay の機器でも流せます。予定やタイムラインには出ません。全体のオン・オフには従いますが、禁止時間でも流します。停止ボタンで止めるとその日はもう流しません。</p>
-    </div>
-
-    <div class="group-block">
-      <h2 class="group-head">既定</h2>
+      <h2 class="group-head">音と声</h2>
       <div class="group">
         <div class="cell cell-slider">
           <span class="cell-label" id="set-volume-label">音量</span>
@@ -165,28 +156,153 @@
           <span class="cell-value" id="set-voice-val"></span>
           <svg class="chev" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>
         </button>
-        <div class="cell cell-slider">
-          <span class="cell-label" id="set-rate-label">話す速さ</span>
-          <input type="range" id="set-rate" min="90" max="400" step="10" aria-labelledby="set-rate-label">
-          <output class="cell-value" id="rate-out"></output>
-        </div>
-        <button type="button" class="cell cell-button" id="voice-test">声と速さを試聴</button>
       </div>
     </div>
 
-    <div class="group-block" id="tts-idle-block" hidden>
-      <h2 class="group-head">機械学習の声</h2>
+    <div class="group-block">
+      <h2 class="group-head">鳴らし方</h2>
       <div class="group">
+        <button type="button" class="cell cell-link" data-open="push-bgm-list">
+          <span class="cell-label">時間帯で流す</span>
+          <span class="cell-value" id="val-bgm"></span>
+          <svg class="chev" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>
+        </button>
+        <button type="button" class="cell cell-link" data-open="push-quiet">
+          <span class="cell-label">禁止時間</span>
+          <span class="cell-value" id="val-quiet"></span>
+          <svg class="chev" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>
+        </button>
+      </div>
+    </div>
+
+    <div class="group-block">
+      <h2 class="group-head">連携</h2>
+      <div class="group">
+        <button type="button" class="cell cell-link" data-open="push-cal">
+          <span class="cell-label">カレンダー連携</span>
+          <span class="cell-value" id="val-cal"></span>
+          <svg class="chev" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>
+        </button>
+        <button type="button" class="cell cell-link" data-open="push-weather" id="go-weather" hidden>
+          <span class="cell-label">天気とお出かけ</span>
+          <span class="cell-value" id="val-weather"></span>
+          <svg class="chev" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>
+        </button>
+        <button type="button" class="cell cell-link" data-open="push-ai">
+          <span class="cell-label">AI 連携</span>
+          <span class="cell-value" id="val-ai"></span>
+          <svg class="chev" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>
+        </button>
+      </div>
+    </div>
+
+    <div class="group-block">
+      <h2 class="group-head">そのほか</h2>
+      <div class="group">
+        <button type="button" class="cell cell-link" id="log-btn">
+          <span class="cell-label">実行ログ</span>
+          <span class="cell-value"></span>
+          <svg class="chev" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>
+        </button>
+        <button type="button" class="cell cell-link" data-open="push-about">
+          <span class="cell-label">この Mac について</span>
+          <span class="cell-value"></span>
+          <svg class="chev" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>
+        </button>
+      </div>
+    </div>
+  </section>
+</div>
+
+<!-- ===== 下タブバー ===== -->
+<nav class="tabbar" role="tablist" aria-label="画面の切り替え">
+  <button type="button" class="tab" id="tab-schedules" role="tab" data-tab="schedules" aria-selected="true" aria-controls="view-schedules">
+    <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+    <span>予定</span>
+  </button>
+  <button type="button" class="tab" id="tab-timeline" role="tab" data-tab="timeline" aria-selected="false" aria-controls="view-timeline">
+    <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 4v16M10 7h8M10 12h6M10 17h9"/></svg>
+    <span>タイムライン</span>
+  </button>
+  <button type="button" class="tab" id="tab-speak" role="tab" data-tab="speak" aria-selected="false" aria-controls="view-speak">
+    <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9h3l4-4v14l-4-4H4z"/><path d="M15 9a4 4 0 0 1 0 6M18 6a8 8 0 0 1 0 12"/></svg>
+    <span>読み上げ</span>
+  </button>
+  <button type="button" class="tab" id="tab-sounds" role="tab" data-tab="sounds" aria-selected="false" aria-controls="view-sounds">
+    <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg>
+    <span>サウンド</span>
+  </button>
+  <button type="button" class="tab" id="tab-settings" role="tab" data-tab="settings" aria-selected="false" aria-controls="view-settings">
+    <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8M16 5v4M10 15v4"/></svg>
+    <span>設定</span>
+  </button>
+</nav>
+
+<!-- ===== 設定の子画面 ===== -->
+<div class="push" id="push-bgm-list" hidden>
+  <header class="navbar is-solid">
+    <div class="navbar-inner">
+      <button type="button" class="nav-back" data-back>
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>設定
+      </button>
+      <span class="nav-title is-on">時間帯で流す</span>
+      <span class="nav-spacer"></span>
+    </div>
+  </header>
+  <div class="push-scroll">
+    <div class="group-block">
+      <div class="group">
+        <div id="bgm-list"></div>
+        <button type="button" class="cell cell-button" id="bgm-add">時間帯を追加</button>
+      </div>
+      <p class="footnote">毎日決まった時間帯のあいだ、サウンド（アップロードした MP3 など）を切れ目なく繰り返し流します。HomePod など AirPlay の機器でも流せます。予定やタイムラインには出ません。全体のオン・オフには従いますが、禁止時間でも流します。停止ボタンで止めるとその日はもう流しません。</p>
+    </div>
+  </div>
+</div>
+
+<div class="push" id="push-quiet" hidden>
+  <header class="navbar is-solid">
+    <div class="navbar-inner">
+      <button type="button" class="nav-back" data-back>
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>設定
+      </button>
+      <span class="nav-title is-on">禁止時間</span>
+      <span class="nav-spacer"></span>
+    </div>
+  </header>
+  <div class="push-scroll">
+    <div class="group-block">
+      <div class="group">
+        <div class="cell">
+          <span class="cell-label" id="quiet-label">禁止時間を使う</span>
+          <button type="button" class="switch" id="quiet-enabled" role="switch" aria-checked="false" aria-labelledby="quiet-label"></button>
+        </div>
         <label class="cell">
-          <span class="cell-label">休ませる</span>
-          <select class="cell-input cell-select" id="set-tts-idle"></select>
+          <span class="cell-label">開始</span>
+          <input type="time" class="cell-input" id="quiet-start">
+        </label>
+        <label class="cell">
+          <span class="cell-label">終了</span>
+          <input type="time" class="cell-input" id="quiet-end">
         </label>
       </div>
-      <p class="footnote" id="tts-idle-desc"></p>
+      <p class="footnote"><span id="quiet-desc"></span> 見送った予定はログに残ります（深夜の誤作動対策）。</p>
     </div>
+  </div>
+</div>
 
+<div class="push" id="push-cal" hidden>
+  <header class="navbar is-solid">
+    <div class="navbar-inner">
+      <button type="button" class="nav-back" data-back>
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>設定
+      </button>
+      <span class="nav-title is-on">カレンダー連携</span>
+      <span class="nav-spacer"></span>
+    </div>
+  </header>
+  <div class="push-scroll">
     <div class="group-block" id="cal-block">
-      <h2 class="group-head">カレンダー連携</h2>
       <div class="group" id="cal-controls">
         <div class="cell">
           <span class="cell-label" id="cal-on-label">カレンダーの予定を読み上げる</span>
@@ -209,9 +325,21 @@
       <div class="group" id="cal-list"></div>
       <p class="footnote" id="cal-desc"></p>
     </div>
+  </div>
+</div>
 
-    <div class="group-block" id="weather-block" hidden>
-      <h2 class="group-head">天気</h2>
+<div class="push" id="push-weather" hidden>
+  <header class="navbar is-solid">
+    <div class="navbar-inner">
+      <button type="button" class="nav-back" data-back>
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>設定
+      </button>
+      <span class="nav-title is-on">天気とお出かけ</span>
+      <span class="nav-spacer"></span>
+    </div>
+  </header>
+  <div class="push-scroll">
+    <div class="group-block">
       <div class="group">
         <label class="cell">
           <span class="cell-label">場所</span>
@@ -246,9 +374,21 @@
       </div>
       <p class="footnote" id="outing-desc">「天気と服装も読み上げる」をオンにした予定の、その朝の最初のお知らせ（いちばん早い予告）に、昨日との気温の違い・帰りの時刻の天気・季節の節目（今季いちばんの冷え込み、初雪、時計の切り替え、日の入り）を足します。帰りの時刻を空にすると、帰りの天気は言いません。</p>
     </div>
+  </div>
+</div>
 
+<div class="push" id="push-ai" hidden>
+  <header class="navbar is-solid">
+    <div class="navbar-inner">
+      <button type="button" class="nav-back" data-back>
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>設定
+      </button>
+      <span class="nav-title is-on">AI 連携</span>
+      <span class="nav-spacer"></span>
+    </div>
+  </header>
+  <div class="push-scroll">
     <div class="group-block" id="ai-block">
-      <h2 class="group-head">AI 連携（オプション）</h2>
       <div class="group">
         <div class="cell">
           <span class="cell-label" id="ai-on-label">AI を使う</span>
@@ -280,8 +420,41 @@
         <button type="button" class="cell cell-button" id="ai-check" data-ai-only>接続を確かめる</button>
       </div>
       <p class="footnote" id="ai-desc"></p>
-      <h3 class="group-head" id="ai-brief-head" data-ai-only>朝のお知らせ</h3>
+      <h3 class="group-head ai-sub-head" data-ai-only>AI を使う機能</h3>
       <div class="group" data-ai-only>
+        <button type="button" class="cell cell-link" data-open="push-brief">
+          <span class="cell-label">朝のお知らせ</span>
+          <span class="cell-value" id="val-brief"></span>
+          <svg class="chev" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>
+        </button>
+        <button type="button" class="cell cell-link" data-open="push-closure" data-ai-only data-provider="anthropic">
+          <span class="cell-label">臨時休校（スノーデー）</span>
+          <span class="cell-value" id="val-closure"></span>
+          <svg class="chev" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>
+        </button>
+        <button type="button" class="cell cell-link" data-open="push-notice" data-ai-only data-provider="anthropic">
+          <span class="cell-label">学校のお知らせから予定を作る</span>
+          <span class="cell-value"></span>
+          <svg class="chev" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="push" id="push-brief" hidden>
+  <header class="navbar is-solid">
+    <div class="navbar-inner">
+      <button type="button" class="nav-back" data-back>
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>AI 連携
+      </button>
+      <span class="nav-title is-on">朝のお知らせ</span>
+      <span class="nav-spacer"></span>
+    </div>
+  </header>
+  <div class="push-scroll">
+    <div class="group-block">
+      <div class="group">
         <div class="cell">
           <span class="cell-label" id="ai-brief-label">今日の予定を読み上げる</span>
           <button type="button" class="switch" id="ai-brief" role="switch" aria-checked="false" aria-labelledby="ai-brief-label"></button>
@@ -304,10 +477,24 @@
         </label>
         <button type="button" class="cell cell-button" id="ai-brief-try">今日のお知らせを作って鳴らす</button>
       </div>
-      <p class="footnote" id="ai-brief-desc" data-ai-only></p>
+      <p class="footnote" id="ai-brief-desc"></p>
+    </div>
+  </div>
+</div>
 
-      <h3 class="group-head ai-sub-head" data-ai-only data-provider="anthropic">臨時休校（スノーデー）</h3>
-      <div class="group" data-ai-only data-provider="anthropic">
+<div class="push" id="push-closure" hidden>
+  <header class="navbar is-solid">
+    <div class="navbar-inner">
+      <button type="button" class="nav-back" data-back>
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>AI 連携
+      </button>
+      <span class="nav-title is-on">臨時休校</span>
+      <span class="nav-spacer"></span>
+    </div>
+  </header>
+  <div class="push-scroll">
+    <div class="group-block">
+      <div class="group">
         <div class="cell">
           <span class="cell-label" id="ai-closure-label">冬の朝に臨時休校を確かめる</span>
           <button type="button" class="switch" id="ai-closure" role="switch" aria-checked="false" aria-labelledby="ai-closure-label"></button>
@@ -318,79 +505,62 @@
         </label>
         <button type="button" class="cell cell-button" id="ai-closure-now">今日の休校を今すぐ確かめる</button>
       </div>
-      <p class="footnote" id="ai-closure-desc" data-ai-only data-provider="anthropic"></p>
+      <p class="footnote" id="ai-closure-desc"></p>
+    </div>
+  </div>
+</div>
 
-      <h3 class="group-head ai-sub-head" data-ai-only data-provider="anthropic">学校のお知らせから予定を作る</h3>
-      <div class="group" data-ai-only data-provider="anthropic">
+<div class="push" id="push-notice" hidden>
+  <header class="navbar is-solid">
+    <div class="navbar-inner">
+      <button type="button" class="nav-back" data-back>
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>AI 連携
+      </button>
+      <span class="nav-title is-on">お知らせから予定</span>
+      <span class="nav-spacer"></span>
+    </div>
+  </header>
+  <div class="push-scroll">
+    <div class="group-block">
+      <div class="group">
         <button type="button" class="cell cell-button" id="notice-pick">お知らせ（PDF・写真）を選ぶ</button>
         <div id="notice-results"></div>
         <button type="button" class="cell cell-button" id="notice-apply" hidden>選んだものを予定に追加</button>
       </div>
       <input type="file" id="notice-file" accept="application/pdf,image/*" hidden>
-      <p class="footnote" id="notice-desc" data-ai-only data-provider="anthropic">ニュースレターや行事予定を Claude が読んで、日付のある行事・休み・早帰り・締め切りを並べます。選んだものを「1回だけ」の予定にします（時刻のないものは、はじめは 8:20 に知らせる設定になっていて、変えられます）。「学校が休み」の日は、学校の休みの予定を鳴らさない日になります。</p>
+      <p class="footnote" id="notice-desc">ニュースレターや行事予定を Claude が読んで、日付のある行事・休み・早帰り・締め切りを並べます。選んだものを「1回だけ」の予定にします（時刻のないものは、はじめは 8:20 に知らせる設定になっていて、変えられます）。「学校が休み」の日は、学校の休みの予定を鳴らさない日になります。</p>
     </div>
-
-    <div class="group-block">
-      <h2 class="group-head">禁止時間</h2>
-      <div class="group">
-        <div class="cell">
-          <span class="cell-label" id="quiet-label">禁止時間を使う</span>
-          <button type="button" class="switch" id="quiet-enabled" role="switch" aria-checked="false" aria-labelledby="quiet-label"></button>
-        </div>
-        <label class="cell">
-          <span class="cell-label">開始</span>
-          <input type="time" class="cell-input" id="quiet-start">
-        </label>
-        <label class="cell">
-          <span class="cell-label">終了</span>
-          <input type="time" class="cell-input" id="quiet-end">
-        </label>
-      </div>
-      <p class="footnote"><span id="quiet-desc"></span> 見送った予定はログに残ります（深夜の誤作動対策）。</p>
-    </div>
-
-    <div class="group-block">
-      <h2 class="group-head">記録</h2>
-      <div class="group">
-        <button type="button" class="cell cell-link" id="log-btn">
-          <span class="cell-label">実行ログ</span>
-          <svg class="chev" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>
-        </button>
-      </div>
-    </div>
-
-    <div class="group-block">
-      <h2 class="group-head">この Mac について</h2>
-      <div class="group" id="about"></div>
-    </div>
-  </section>
+  </div>
 </div>
 
-<!-- ===== 下タブバー ===== -->
-<nav class="tabbar" role="tablist" aria-label="画面の切り替え">
-  <button type="button" class="tab" id="tab-schedules" role="tab" data-tab="schedules" aria-selected="true" aria-controls="view-schedules">
-    <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
-    <span>予定</span>
-  </button>
-  <button type="button" class="tab" id="tab-timeline" role="tab" data-tab="timeline" aria-selected="false" aria-controls="view-timeline">
-    <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 4v16M10 7h8M10 12h6M10 17h9"/></svg>
-    <span>タイムライン</span>
-  </button>
-  <button type="button" class="tab" id="tab-speak" role="tab" data-tab="speak" aria-selected="false" aria-controls="view-speak">
-    <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9h3l4-4v14l-4-4H4z"/><path d="M15 9a4 4 0 0 1 0 6M18 6a8 8 0 0 1 0 12"/></svg>
-    <span>読み上げ</span>
-  </button>
-  <button type="button" class="tab" id="tab-sounds" role="tab" data-tab="sounds" aria-selected="false" aria-controls="view-sounds">
-    <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg>
-    <span>サウンド</span>
-  </button>
-  <button type="button" class="tab" id="tab-settings" role="tab" data-tab="settings" aria-selected="false" aria-controls="view-settings">
-    <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8M16 5v4M10 15v4"/></svg>
-    <span>設定</span>
-  </button>
-</nav>
+<div class="push" id="push-about" hidden>
+  <header class="navbar is-solid">
+    <div class="navbar-inner">
+      <button type="button" class="nav-back" data-back>
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>設定
+      </button>
+      <span class="nav-title is-on">この Mac について</span>
+      <span class="nav-spacer"></span>
+    </div>
+  </header>
+  <div class="push-scroll">
+    <div class="group-block">
+      <div class="group" id="about"></div>
+    </div>
 
-<!-- ===== 設定の子画面 ===== -->
+    <div class="group-block" id="tts-idle-block" hidden>
+      <h2 class="group-head">機械学習の声</h2>
+      <div class="group">
+        <label class="cell">
+          <span class="cell-label">使わないとき休ませる</span>
+          <select class="cell-input cell-select" id="set-tts-idle"></select>
+        </label>
+      </div>
+      <p class="footnote" id="tts-idle-desc"></p>
+    </div>
+  </div>
+</div>
+
 <div class="push" id="push-voice" hidden>
   <header class="navbar is-solid">
     <div class="navbar-inner">
@@ -402,6 +572,16 @@
     </div>
   </header>
   <div class="push-scroll">
+    <div class="group-block">
+      <div class="group">
+        <div class="cell cell-slider">
+          <span class="cell-label" id="set-rate-label">話す速さ</span>
+          <input type="range" id="set-rate" min="90" max="400" step="10" aria-labelledby="set-rate-label">
+          <output class="cell-value" id="rate-out"></output>
+        </div>
+        <button type="button" class="cell cell-button" id="voice-test">声と速さを試聴</button>
+      </div>
+    </div>
     <div id="set-voice-list"></div>
     <div class="group-block" id="designed-block" hidden>
       <h2 class="group-head">作った声</h2>
@@ -434,7 +614,7 @@
   <header class="navbar is-solid">
     <div class="navbar-inner">
       <button type="button" class="nav-back" data-back>
-        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>設定
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>一覧
       </button>
       <span class="nav-title is-on" id="bgm-title">時間帯で流す</span>
       <button type="button" class="nav-btn nav-right" id="bgm-save">保存</button>
@@ -493,7 +673,7 @@
         <div id="bgm-outputs"></div>
         <button type="button" class="cell cell-button" id="bgm-output-scan">AirPlay の機器を探し直す</button>
       </div>
-      <p class="footnote">いくつでも選べます。選んだ場所すべてで一斉に流します。つながらない機器があれば、この Mac でも流します。AirPlay の機器の音量はその機器の音量になります（50% でもかなり大きく聞こえます）。その機器で音楽を流していると止まります。</p>
+      <p class="footnote">いくつでも選べます。選んだ場所すべてで一斉に流します。つながらない機器は、時間内に 5 分ごとに探し直します（この Mac は、選んだときだけ鳴ります）。AirPlay の機器の音量はその機器の音量になります（50% でもかなり大きく聞こえます）。その機器で音楽を流していると止まります。</p>
     </div>
     <div class="group-block" id="bgm-delete-block">
       <div class="group">
@@ -623,7 +803,7 @@
             <div id="f-outputs"></div>
             <button type="button" class="cell cell-button" id="f-output-scan">AirPlay の機器を探し直す</button>
           </div>
-          <p class="footnote">いくつでも選べます。選んだ場所すべてで一斉に、本番も予告も鳴らします（AirPlay は 2〜3 秒遅れて鳴り始めるので、この Mac もそれに合わせて少し待ちます）。つながらない機器があれば、この Mac でも鳴らします。場所ごとに音量を変えられます（AirPlay の機器はその機器の音量になり、50% でもかなり大きく聞こえます。この Mac は Mac 本体の音量も掛かります）。</p>
+          <p class="footnote">いくつでも選べます。選んだ場所すべてで一斉に、本番も予告も鳴らします（AirPlay は 2〜3 秒遅れて鳴り始めるので、この Mac もそれに合わせて少し待ちます）。つながらない機器があっても、この Mac は選んだときだけ鳴ります。場所ごとに音量を変えられます（AirPlay の機器はその機器の音量になり、50% でもかなり大きく聞こえます。この Mac は Mac 本体の音量も掛かります）。</p>
         </div>
 
         <div class="group-block">
@@ -669,7 +849,7 @@
               <button type="button" class="switch" id="f-outing" role="switch" aria-checked="false" aria-labelledby="f-outing-label"></button>
             </div>
           </div>
-          <p class="footnote">本番と予告の読み上げのあとに、その時刻から 6 時間の天気と、着ていく服の目安を足します。例：「外は寒いです。体感温度は7度です。雨の心配はありません。寒いので厚手のジャケットを着ていきましょう。」その朝の最初のお知らせには、昨日との違い・帰りの天気・季節の話・今日のフランス語も足します（設定 → 天気）。</p>
+          <p class="footnote">本番と予告の読み上げのあとに、その時刻から 6 時間の天気と、着ていく服の目安を足します。例：「外は寒いです。体感温度は7度です。雨の心配はありません。寒いので厚手のジャケットを着ていきましょう。」その朝の最初のお知らせには、昨日との違い・帰りの天気・季節の話・今日のフランス語も足します（設定 → 天気とお出かけ）。</p>
         </div>
 
         <div class="group-block">

@@ -98,6 +98,22 @@ eq(SL.describeRecurrence({ kind: 'interval', every_minutes: '60', days: [0, 1, 2
    '毎日 09:00〜21:00 の 60分ごと', 'describeRecurrence 間隔');
 
 // --- 設定まわり ---
+eq(SL.settingValues({ settings: {} }),
+   { bgm: 'なし', quiet: 'オフ', cal: '未設定', weather: '場所が未設定', ai: 'オフ', brief: 'オフ', closure: 'オフ' },
+   'settingValues 何も設定していない');
+eq(SL.settingValues({
+  settings: {
+    bgm: [{ enabled: true }, { enabled: false }], quiet_hours: { enabled: true, start: '23:00', end: '07:00' },
+    calendar: { enabled: true },
+    ai: { enabled: true, provider: 'anthropic', claude_api_key_set: true, briefing: { enabled: true, time: '07:30' },
+          closure: { enabled: true, time: '06:30' } },
+  },
+  calendar_feed: { installed: true, status: 'authorized' },
+  weather: { status: 'ok', location: { lat: 43.6, name: 'Toronto' } },
+}), { bgm: '1件オン', quiet: '23:00〜7:00', cal: 'オン', weather: 'Toronto', ai: 'Claude', brief: '7:30', closure: '6:30' },
+   'settingValues 全部オン');
+eq(SL.settingValues({ settings: { ai: { enabled: true, provider: 'anthropic' } } }).ai,
+   'API キーが未設定', 'settingValues キーなし');
 eq(SL.describeQuiet(null), '禁止時間は使っていません。夜中でも予定どおり鳴ります。', 'describeQuiet なし');
 eq(SL.describeQuiet({ enabled: false }), '禁止時間は使っていません。夜中でも予定どおり鳴ります。', 'describeQuiet オフ');
 eq(SL.describeQuiet({ enabled: true, start: '23:00', end: '07:00' }),

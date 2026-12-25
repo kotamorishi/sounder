@@ -1165,7 +1165,9 @@ details.fold:not([open]) { margin-bottom: 4px; }
 .search-empty { text-align: center; padding: 16px 0; }
 
 /* カレンダー連携: 見出しと上の組のあいだ */
-#cal-list-head, #ai-brief-head, .ai-sub-head { margin-top: 22px; }
+#cal-list-head, .ai-sub-head { margin-top: 22px; }
+/* 設定の入口: 項目名は折り返さず、長い値のほうを省略する */
+#view-settings .cell-link .cell-label, .push .cell-link .cell-label { flex-shrink: 0; }
 
 /* 読み上げ（その場で）: 再生の結果 */
 .sp-status {

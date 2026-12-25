@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import json
 import threading
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from . import ai as ai_mod
@@ -72,7 +72,7 @@ def _body(cfg: dict, content, schema: dict, *, effort: str = "low") -> dict:
 SCHEDULE_SCHEMA = {
     "type": "object",
     "additionalProperties": False,
-    "required": ["name", "kind", "time", "days", "date", "day_of_month", "month", "every_minutes",
+    "required": ["name", "kind", "time", "days", "every_weeks", "week_of", "date", "day_of_month", "month", "every_minutes",
                  "window_start", "window_end", "lead_times", "speak_text", "sound", "lead_speak_remaining",
                  "skip", "outing", "note", "understood"],
     "properties": {
@@ -81,6 +81,9 @@ SCHEDULE_SCHEMA = {
         "time": {"type": "string", "description": "鳴らす時刻 HH:MM（24 時間）。interval では空"},
         "days": {"type": "array", "items": {"type": "integer", "enum": [0, 1, 2, 3, 4, 5, 6]},
                  "description": "曜日（0=月 … 6=日）。weekly と interval で使う"},
+        "every_weeks": {"type": "integer", "enum": [1, 2, 3, 4],
+                        "description": "weekly で何週ごとか（1=毎週、2=隔週）。weekly 以外は 1"},
+        "week_of": {"type": "string", "description": "every_weeks が 2 以上のとき、最初に鳴らす日 YYYY-MM-DD。それ以外は空"},
         "date": {"type": "string", "description": "once の日付 YYYY-MM-DD。それ以外は空"},
         "day_of_month": {"type": "string", "description": "monthly / yearly の日（\"1\"〜\"31\" か月末なら \"last\"）。それ以外は空"},
         "month": {"type": "integer", "description": "yearly の月（1〜12）。それ以外は 0"},
@@ -101,6 +104,14 @@ SCHEDULE_SCHEMA = {
 }
 
 
+def _first_day(value: str, days: list[int], today: date) -> str:
+    """隔週などで最初に鳴らす日。AI の答えが日付でなければ、今日以降で最初に来るその曜日にする。"""
+    try:
+        return date.fromisoformat(value).isoformat()
+    except ValueError:
+        return min((today + timedelta(days=(d - today.weekday()) % 7) for d in days), default=today).isoformat()
+
+
 def parse_schedule(ai, settings: dict, text: str, today: date | None = None) -> dict:
     """文章 → 予定の下書き（validate_schedule に通せる形）。理解できなければ ClaudeUnavailable。"""
     cfg = _claude(settings)
@@ -109,6 +120,9 @@ def parse_schedule(ai, settings: dict, text: str, today: date | None = None) -> 
         f"今日は{today.isoformat()}（{WEEKDAYS[today.weekday()]}曜日）、場所はカナダ・トロントの家庭です。\n"
         "次の依頼を、家のスピーカーで鳴らす予定に変換してください。\n"
         "決まり: 曜日の指定があれば weekly（「毎日」は全曜日、「平日」は 0〜4）。日付が 1 回だけなら once。"
+        "「隔週」「2 週間に 1 回」なら weekly で every_weeks を 2（3 週ごとなら 3、4 週ごとなら 4）にして、week_of に"
+        "最初に鳴らす日を入れる（「今週から」「来週から」などの指定に従い、なければ今日以降で最初に来るその曜日）。"
+        "5 週以上の間隔は作れないので understood を false にする。"
         "毎月の日付なら monthly、毎年なら yearly、「○分ごと」なら interval。時刻は 24 時間の HH:MM。"
         "読み上げは、依頼に合った短い話し言葉（例:「ゴミ出しの時間です。」）。音の指定がなければ "
         "builtin:doorbell を使う。「祝日は休み」なら skip に on_holidays、「学校の休みの日は鳴らさない」なら "
@@ -131,6 +145,9 @@ def parse_schedule(ai, settings: dict, text: str, today: date | None = None) -> 
         raw["time"] = d["time"]
     if d["kind"] in ("weekly", "interval"):
         raw["days"] = d["days"]
+    if d["kind"] == "weekly" and d["every_weeks"] > 1:
+        raw["every_weeks"] = d["every_weeks"]
+        raw["week_of"] = _first_day(d["week_of"], d["days"], today)
     if d["kind"] in ("monthly", "yearly"):
         raw["day_of_month"] = d["day_of_month"]
     if d["kind"] == "yearly":

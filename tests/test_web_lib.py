@@ -4,6 +4,7 @@ macOS 標準の JavaScriptCore(jsc) を使うので、追加インストール�
 jsc の無い環境（Linux など）では、node があればそれで同じテストを走らせる。
 """
 
+import re
 import shutil
 import subprocess
 import tempfile
@@ -84,6 +85,17 @@ class TestWebLib(unittest.TestCase):
         self.assertEqual(r.returncode, 0, (r.stdout + r.stderr))
         self.assertIn("ok ", r.stdout, r.stdout + r.stderr)
         return r.stdout
+
+    def test_settings_entries_open_existing_pages(self):
+        """設定の入口の行き先（data-open）と、app.js が触る #id が index.html にあること。"""
+        html = (ROOT / "web/index.html").read_text("utf-8")
+        ids = re.findall(r'\sid="([^"]+)"', html)
+        self.assertEqual(len(ids), len(set(ids)))
+        targets = re.findall(r'data-open="([^"]+)"', html)
+        self.assertTrue(targets)
+        self.assertLessEqual(set(targets), set(ids))
+        used = re.findall(r"\$\('#([\w-]+)'\)", (ROOT / "web/app.js").read_text("utf-8"))
+        self.assertLessEqual(set(used), set(ids))
 
     @unittest.skipUnless(HAS_JS, "jsc も node も無い環境ではスキップ")
     def test_app_js_starts_without_errors(self):

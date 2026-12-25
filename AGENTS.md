@@ -165,7 +165,7 @@ scripts/install-weather.sh      # tools/weather の Xcode プロジェクトを�
   **Capabilities と App Services の両方で WeatherKit をオン**。有効になるまで 30 分ほどかかることがある。
   それまでは `data/weather.json` が `"status": "error"`（`WDSJWTAuthenticatorServiceListener`）になる。
 - ビルドは `-scheme` と `-destination 'platform=macOS'` を付けること（付けないとこの Mac が開発用の機器に登録されず、起動時に強制終了される）。
-- 👤 場所は画面の 設定 → 天気 で地名を入れて探す（Apple の地名検索。位置情報の許可は不要）。
+- 👤 場所は画面の 設定 → 天気とお出かけ で地名を入れて探す（Apple の地名検索。位置情報の許可は不要）。
 - 確認: `python3 -c "import json;print(json.load(open('data/weather.json'))['status'])"` が `ok`。
 - 天気を画面に出すときは Apple Weather の表記とデータの出どころへのリンクが要る（設定画面に入れてある）。
 - 予定の「天気と服装も読み上げる」は、その朝の最初のお知らせ（いちばん早い予告）にだけ、昨日との違い・帰りの時刻（設定 weather.pickup）の天気・
