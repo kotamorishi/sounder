@@ -553,6 +553,27 @@ class TestJobs(Base):
         self.assertTrue(j["started"] <= j["finished"])
         self.assertTrue(any("読み上げを再生しました" in m for _lv, m in self.msgs))
 
+    def test_scheduled_result_is_logged_with_length(self):
+        import wave
+        with wave.open(str(self.builtin / "ding.wav"), "wb") as w:
+            w.setnchannels(1)
+            w.setsampwidth(2)
+            w.setframerate(8000)
+            w.writeframes(bytes(2 * 8000 * 3))
+        jid = self.p.play({"type": "sound", "sound": "builtin:ding"}, settings=self.settings,
+                          label="起床", queue=True)
+        j = self.wait_state(jid)
+        self.assertEqual((j["state"], j["kind"], j["length"]), ("done", "schedule", 3.0))
+        # ダミーの afplay はすぐ終わるので、音の長さより早いことに気づく
+        self.assertTrue(any("起床: 最後まで" in m and "音の長さ 3.0 秒" in m and "早く終わった" in m
+                            for _lv, m in self.msgs))
+
+    def test_scheduled_failure_is_logged(self):
+        self.p.afplay = self._script("afplay_bad2", "#!/bin/sh\nexit 1\n")
+        self.wait_state(self.p.play({"type": "sound", "sound": "builtin:ding"}, settings=self.settings,
+                                    label="起床", queue=True))
+        self.assertTrue(any(lv == "error" and "起床: 最後まで鳴らせませんでした" in m for lv, m in self.msgs))
+
     def test_failed_when_nothing_can_be_played(self):
         jid = self.p.play({"type": "sound", "sound": "builtin:nope"}, settings=self.settings)
         j = self.wait_state(jid)
@@ -655,6 +676,36 @@ class TestAirPlay(Base):
         lines = self.recorded()
         self.assertEqual(sum(l.startswith("afplay") for l in lines), 2)
         self.assertFalse(job.get("fallback"))
+
+    def helper(self, tail, ids='"ABC"'):
+        """つながったあと tail（sh）を実行する補助スクリプトに差し替える。"""
+        body = '#!/bin/sh\necho \'{{"connected": [IDS]}}\'\n'.replace("IDS", ids) + tail
+        self.p.airplay.python = Path(self._script("airpy_tail", body))
+
+    def test_cut_everywhere_is_failed(self):
+        self.helper('echo "送れませんでした: x" >&2\necho \'RESULT {{"cut": ["ABC"]}}\' >&2\nexit 1\n')
+        job = self.play("", [self.BED])
+        self.assertEqual(job["state"], "failed")
+        self.assertEqual(job["cut"], ["Bedroom"])
+        self.assertTrue(any(lv == "error" and "起床" in m and "途中で切れました（送れませんでした: x）" in m
+                            for lv, m in self.msgs))
+
+    def test_cut_on_one_device_is_noted(self):
+        self.helper('echo \'RESULT {{"cut": ["DEF"]}}\' >&2\nexit 1\n', ids='"ABC", "DEF"')
+        job = self.play("", [self.BED, self.LIV])
+        self.assertEqual(job["state"], "done")
+        self.assertEqual(job["output"], "Bedroom")
+        self.assertIn("「Living」は途中で切れました", job["note"])
+
+    def test_helper_crash_counts_as_cut(self):
+        self.helper("exit 1\n")
+        self.assertEqual(self.play("", [self.BED])["cut"], ["Bedroom"])
+
+    def test_reconnected_is_done(self):
+        self.helper('echo "送れませんでした: x" >&2\necho "つなぎ直しました" >&2\nexit 0\n')
+        job = self.play("", [self.BED])
+        self.assertEqual(job["state"], "done")
+        self.assertTrue(any(lv == "info" and "続きまで鳴らしました" in m for lv, m in self.msgs))
 
     def test_does_not_play_here_when_nothing_connects(self):
         # この Mac を選んでいなければ、機器が見つからなくてもこの Mac では鳴らさない

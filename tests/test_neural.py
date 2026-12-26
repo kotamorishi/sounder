@@ -74,8 +74,8 @@ class TestLanguage(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             q = neural.NeuralTTS(Path(d))
             self.assertEqual(q._cache_voice("qwen:design:f6105caf", "It means the coat."),
-                             "qwen:design:f6105caf#english")
-            self.assertEqual(q._cache_voice("qwen:design:f6105caf", "おはよう"), "qwen:design:f6105caf")
+                             "qwen:design:f6105caf#english#full")
+            self.assertEqual(q._cache_voice("qwen:design:f6105caf", "おはよう"), "qwen:design:f6105caf#full")
             self.assertEqual(q._cache_voice("qwen:ono_anna", "It means the coat."), "qwen:ono_anna")
 
 

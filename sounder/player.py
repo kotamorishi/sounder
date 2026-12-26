@@ -16,6 +16,7 @@ import subprocess
 import tempfile
 import threading
 import time
+import wave
 from pathlib import Path
 
 from . import neural, tones
@@ -56,6 +57,28 @@ def mac_volume(action: dict, volume: float) -> float:
         if o["id"] == MAC and o.get("volume") is not None:
             return float(o["volume"])
     return volume
+
+
+def sound_seconds(path: str) -> float | None:
+    """音声ファイルの長さ（秒）。分からなければ None。"""
+    if path.lower().endswith(".wav"):
+        try:
+            with wave.open(path) as w:
+                return w.getnframes() / w.getframerate()
+        except (OSError, EOFError, wave.Error, ZeroDivisionError):
+            return None
+    try:
+        out = subprocess.run(["afinfo", path], capture_output=True, text=True, timeout=5).stdout
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return None
+    m = re.search(r"estimated duration: ([\d.]+)", out)
+    return float(m.group(1)) if m else None
+
+
+def total_seconds(items: list[list[str]], repeat: int) -> float | None:
+    """続けて鳴らすもの全部の長さ（秒）。1 つでも分からなければ None。"""
+    each = [sound_seconds(argv[-1]) for argv in items]
+    return None if None in each else round(sum(each) * repeat, 1)
 
 
 class SoundNotFound(Exception):
@@ -439,6 +462,18 @@ class Player:
                 self._log("error", f"読み上げを再生できませんでした（{j.get('reason', '')}）：「{text}」")
             else:
                 self._log("info", f"読み上げを止めました：「{text}」")
+        # 予定で鳴らしたものも、最後まで鳴ったかを残す（「途中で切れた」と言われたときに確かめられるように）
+        if j.get("kind") == "schedule" and fields.get("state") in ("done", "failed", "stopped"):
+            label = j.get("label") or "予定"
+            length = f"、音の長さ {j['length']} 秒" if j.get("length") else ""
+            if j["state"] == "done":
+                where = f"・{j['output']}" if j.get("output") else ""
+                self._log("info", f"{label}: 最後まで鳴らしました（{j.get('seconds', 0)} 秒{length}{where}）"
+                                  + (f"。{j['note']}" if j.get("note") else ""))
+            elif j["state"] == "failed":
+                self._log("error", f"{label}: 最後まで鳴らせませんでした（{j.get('reason', '')}{length}）")
+            else:
+                self._log("info", f"{label}: 途中で止めました（{j.get('reason', '')}{length}）")
 
     def system_volume(self) -> dict:
         """Mac 本体の出力の音量（0〜100）とミュート。分からなければ空。"""
@@ -469,7 +504,7 @@ class Player:
             self._stop_current()
         jid = uuid.uuid4().hex[:12]
         with self._lock:
-            self._jobs[jid] = {"id": jid, "kind": kind, "label": label, "state": "queued",
+            self._jobs[jid] = {"id": jid, "kind": kind or ("schedule" if queue else ""), "label": label, "state": "queued",
                                "text": action.get("text") if action.get("type") in ("speak", "both") else None,
                                "voice": action.get("voice") or settings.get("default_voice") or "",
                                "sound": action.get("sound") if action.get("type") in ("sound", "both") else None,
@@ -560,7 +595,7 @@ class Player:
             self._mark(jid, state="failed", finished=self._now(),
                        reason="、".join(problems) or "鳴らすものがありません")
             return
-        self._mark(jid, state="playing", started=self._now())
+        self._mark(jid, state="playing", started=self._now(), length=total_seconds(items, repeat))
         started = time.monotonic()
         outs = outputs_of(action)
         devices = [o for o in outs if o["id"] != MAC]
@@ -568,6 +603,12 @@ class Player:
         helper, used = None, []
         if devices:
             helper, used, failed = self._start_airplay(devices, volume, items, repeat, job, label)
+            with self._lock:
+                stale = job != self._job
+            if stale and not helper:   # つないでいる間に止められた
+                self._mark(jid, state="stopped", finished=self._now(),
+                           reason="止めました（停止ボタンか、次の再生に替わりました）")
+                return
             # つながらない機器があっても、選んでいない この Mac では鳴らさない
             if failed:
                 self._mark(jid, missing=failed, note=f"「{'・'.join(failed)}」が見つからなかったので、そこでは鳴らしませんでした")
@@ -579,8 +620,9 @@ class Player:
             if helper and mac:
                 time.sleep(AIRPLAY_DELAY)   # AirPlay は遅れて鳴り始めるので、この Mac もそれに合わせる
         result = self._play_local(items, repeat, job) if mac else None
+        cut: list[str] = []       # 途中で切れて、つなぎ直しても最後まで鳴らせなかった機器
         if helper:
-            stopped = self._wait_airplay(helper, job)
+            stopped, cut = self._wait_airplay(helper, job, devices, used, label)
             if stopped and result is None:
                 result = "stopped"
         if result == "stopped":
@@ -590,6 +632,18 @@ class Player:
         if result and result.startswith("failed:"):
             self._mark(jid, state="failed", finished=self._now(), reason=result[7:])
             return
+        if cut:
+            note = f"「{'・'.join(cut)}」は途中で切れました"
+            used = [n for n in used if n not in cut]
+            if not used and not mac:
+                self._mark(jid, state="failed", finished=self._now(), cut=cut, reason=note)
+                self._cleanup(items)
+                return
+            before = (self.job(jid) or {}).get("note")
+            self._mark(jid, cut=cut, note="。".join(x for x in (before, note) if x))
+        length = (self.job(jid) or {}).get("length")
+        if mac and not devices and length and time.monotonic() - started < length - 1:
+            self._mark(jid, note="音の長さより早く終わったので、途中で切れたかもしれません")
         if mac:
             used.append("この Mac")
         self._mark(jid, state="done", finished=self._now(), seconds=round(time.monotonic() - started, 1),
@@ -661,8 +715,9 @@ class Player:
                 return None, [], failed
         return proc, ok, failed
 
-    def _wait_airplay(self, proc: subprocess.Popen, job: int) -> bool:
-        """AirPlay の補助プロセスが終わるのを待つ。途中で止められたら True。"""
+    def _wait_airplay(self, proc: subprocess.Popen, job: int, devices: list[dict], used: list[str],
+                      label: str) -> tuple[bool, list[str]]:
+        """AirPlay の補助プロセスが終わるのを待つ。(途中で止められたか, 最後まで鳴らせなかった機器名) を返す。"""
         err = b""
         try:
             while True:
@@ -679,13 +734,27 @@ class Player:
         if proc.poll() is None:   # 止められた（停止ボタン・次の再生）
             self._signal_group(proc, signal.SIGTERM)
             proc.communicate()
-            return True
+            return True, []
         with self._lock:
             if job != self._job:
-                return True
-        if proc.returncode != 0 and err:
-            self._log("error", f"AirPlay の再生でエラー: {err.decode('utf-8', 'replace').strip()[:200]}")
-        return False
+                return True, []
+        lines = err.decode("utf-8", "replace").strip().splitlines()
+        cut: list[str] = []
+        if proc.returncode != 0:
+            names = {d["id"]: d.get("name") or d["id"] for d in devices}
+            cut = list(used)       # どの機器か分からなければ（補助プロセスごと落ちたなど）すべて
+            if lines and lines[-1].startswith("RESULT "):
+                try:
+                    cut = [names.get(i, i) for i in json.loads(lines.pop()[7:])["cut"]]
+                except (ValueError, KeyError, TypeError):
+                    pass
+        detail = " / ".join(x for x in lines if x.startswith(("送れません", "鳴り終わった", "つな")))[:300]
+        if cut:
+            self._log("error", f"{label}: AirPlay「{'・'.join(cut)}」が途中で切れました"
+                               + (f"（{detail or ' / '.join(lines)[:300]}）" if lines else ""))
+        elif detail:
+            self._log("info", f"{label}: AirPlay の接続が切れましたが、続きまで鳴らしました（{detail}）")
+        return False, cut
 
     # --- 終わりの時刻まで繰り返す ---------------------------------------------
 

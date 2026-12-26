@@ -70,6 +70,26 @@ def join(results) -> np.ndarray:
     return np.concatenate([np.array(r.audio) for r in results])
 
 
+def keep_tail(model):
+    """音声の末尾が切り落とされないようにする（mlx-audio 0.5.6 の不具合よけ）。
+
+    符号を波形に戻す decode は「0 番でない符号の数」を音声の長さとして返し、呼び出し側がその長さで切る。
+    0 番は無音の詰め物ではなくふつうに出てくる符号なので、1 つあるごとに末尾が 0.08 秒消える
+    （見本の音声に入っていれば毎回）。1 本ずつしか作らず詰め物は無いので、符号の数をそのまま長さにする。
+    """
+    tok = getattr(model, "speech_tokenizer", None)
+    if tok is None:
+        return model
+    decode = tok.decode
+
+    def decode_all(codes):
+        audio, _lengths = decode(codes)
+        return audio, [codes.shape[1] * tok.decode_upsample_rate] * codes.shape[0]
+
+    tok.decode = decode_all
+    return model
+
+
 class Engine:
     def __init__(self, voices_dir: Path) -> None:
         self.voices_dir = voices_dir
@@ -84,7 +104,7 @@ class Engine:
     @staticmethod
     def _load(model_id: str):
         t = time.time()
-        m = load_model(model_id)
+        m = keep_tail(load_model(model_id))
         log(f"モデルを読み込みました（{time.time() - t:.1f} 秒）: {model_id}")
         return m
 
@@ -178,7 +198,7 @@ class Engine:
                     text=text, speaker=speaker, language=language, instruct=instruct))
                 rate = self.custom.sample_rate
         log(f"{speaker}{'@' + style if style else ''}: {time.time() - t:.1f} 秒で "
-            f"{len(audio) / rate:.1f} 秒分を生成")
+            f"{len(audio) / rate:.1f} 秒分を生成（{len(text)} 文字）")
         return to_wav(audio, rate)
 
 

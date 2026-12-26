@@ -89,6 +89,7 @@ scripts/install-tts.sh          # .venv-tts/ を作り、LaunchAgent を登録�
 
 - 初回は Hugging Face からモデル（CustomVoice 約 3.6GB）を取る。声を作る機能を使うと VoiceDesign・Base（各約 3.6GB）も取る。
 - 動いている間のメモリは 3〜7GB。16GB 以上の Mac を推奨。
+- mlx-audio 0.5.6 は音声の末尾を切り落とすことがあるので、`tts/qwen_server.py` の `keep_tail` で避けている（mlx-audio を上げるときも、まず残しておく）。
 - 作った声で作ったときと違う言語（日本語の声で英語など）を読むときは、同じ説明でその言語の見本（`data/voices/<id>/ref-english.wav`）を一度だけ作って使う（日本語の見本のままだと日本語なまりになる）。
 
 確認:
@@ -213,6 +214,8 @@ scripts/install-airplay.sh      # .venv-airplay/ を作り、見つかった機�
 - 選んだ場所でしか鳴らさない。つながらない機器がある・部品が無いときも、この Mac は選んでいなければ鳴らさない（再生の記録に `missing`。1 回だけの再生で 1 か所も鳴らせなければ `failed`）。
   時間帯で流す回（`until`・`bgm`）は、見つからない機器を時間内に `player.LOOP_DEVICE_RETRY`（5 分）ごとに探し直し、途中で切れた機器は `LOOP_RETRY`（30 秒）後につなぎ直す。
 
+- 途中で切れたら、補助スクリプトがつなぎ直して（2 回まで）そのファイルの頭から続ける。チャイムのあとで切れても声は届く。
+  それでも駄目なら再生の記録に `cut`（機器名）が入り、選んだ場所すべてで切れたら `failed`。
 - 予定に `until`（終わりの時刻）があると、本番は 1 回鳴らすのではなく、時間帯のあいだサウンドを繰り返し流し続ける。
   `Scheduler._sync_loops` が毎秒「いま鳴っているべき回」を `Player.sync_loops` に渡す（途中で起動しても残りを鳴らす。
   オフ・削除・全体オフ・禁止時間で止まる。停止ボタンで止めた回は鳴らし直さない）。ふつうの順番待ちとは別に鳴るので、ほかの予定を待たせない。
@@ -232,6 +235,7 @@ launchctl kill SIGTERM gui/$(id -u)/com.local.sounder-tts   # tts/qwen_server.py
 - 読み上げて、本当に鳴ったか確かめる: `POST /api/speak {"text":"…"}` → `job.id` を `GET /api/jobs/<id>` で見る
   （`state` が queued → preparing → playing → `done`（afplay が正常終了）/ `failed`（`reason`）/ `stopped`）。
   返り値の `system` に Mac 本体の音量とミュート（0 やミュートなら音は出ていない）。
+- 予定が最後まで鳴ったかは `data/events.log` に残る（「〇〇: 最後まで鳴らしました（再生の秒数、音の長さ、機器）」／「途中で止めました」／「最後まで鳴らせませんでした」）。
 - 解除: `scripts/uninstall-service.sh` / `uninstall-tts.sh` / `uninstall-aivis.sh` / `uninstall-calendar.sh`。
 - 環境変数（通常は不要）: `SOUNDER_HOME`（データの置き場）、`SOUNDER_TOKEN`、`SOUNDER_TTS_URL`、`SOUNDER_AIVIS_URL`、
   `SOUNDER_MANAGE_TTS=0`（エンジンを起こす・止めるをしない。テストはこれで本物の LaunchAgent に触らない）。

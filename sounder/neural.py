@@ -246,9 +246,10 @@ class NeuralTTS(_Engine):
         return out + presets
 
     def _cache_voice(self, voice: str, text: str) -> str:
-        # 作った声の英語は英語の見本で読むようになった（以前の日本語なまりの音声と鍵を分ける）
-        if voice.startswith(f"{PREFIX}design:") and language_of(text) == "english":
-            return f"{voice}#english"
+        # 作った声の英語は英語の見本で読むようになった（以前の日本語なまりの音声と鍵を分ける）。
+        # #full: 末尾が切り落とされていた頃の音声とも分ける（古いものは 30 日で消える）
+        if voice.startswith(f"{PREFIX}design:"):
+            return f"{voice}#english#full" if language_of(text) == "english" else f"{voice}#full"
         return voice
 
     def _synthesize(self, text: str, voice: str, rate: int | None) -> bytes:
